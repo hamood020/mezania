@@ -211,5 +211,7 @@ window.I18N_EN = {
  "<button class=\"add\" id=\"addBtn\" aria-label=\"إضافة حركة\">": "<button class=\"add\" id=\"addBtn\" aria-label=\"Add transaction\">",
  "<button class=\"lrow\" data-go=\"shortcut\"><span class=\"li\">✉️</span><span class=\"grow\">إعداد الاختصار لرسائل البنك</span>": "<button class=\"lrow\" data-go=\"shortcut\"><span class=\"li\">✉️</span><span class=\"grow\">Set up the bank-message shortcut</span>",
  "إعداد الاختصار": "Shortcut setup",
- "<button class=\"ib\" data-go=\"settings\" aria-label=\"رجوع\">": "<button class=\"ib\" data-go=\"settings\" aria-label=\"Back\">"
+ "<button class=\"ib\" data-go=\"settings\" aria-label=\"رجوع\">": "<button class=\"ib\" data-go=\"settings\" aria-label=\"Back\">",
+ "آخر الرسائل الواصلة من الاختصار": "Latest messages from the shortcut",
+ "لم تصل أي رسالة من الاختصار بعد. بعد الإعداد، ستظهر هنا كل رسالة بنك تصل ونتيجتها، فتعرف أن الأتمتة تعمل.": "No message has come from the shortcut yet. Once it is set up, every bank message that arrives shows here with its result, so you know the automation works."
 };

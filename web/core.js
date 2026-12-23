@@ -170,14 +170,21 @@
     CAT[c.id] = c;
   });
 
-  function guessCategory(merchant, type, raw) {
-    var text = ((merchant || '') + ' ' + (raw || '')).toLowerCase();
+  var PERSON_TRANSFER = /\b(?:have|has) sent\b|\bsent\s+(?:[A-Z]{3}|ر\.?ع)|\bsent to\b|transferred (?:to|from)|mobile payment|\bmpay\b|received .{0,20}\bfrom\b|حوالة|تحويل (?:إلى|الى|من)|أرسلت|ارسلت|حولت|حوّلت/i;
+  function matchWords(text, type) {
+    if (!text) return '';
     for (var i = 0; i < CATEGORIES.length; i++) {
       var c = CATEGORIES[i];
       if (c.type !== type) continue;
       for (var j = 0; j < c.words.length; j++) if (text.indexOf(c.words[j]) !== -1) return c.id;
     }
-    return type === 'credit' ? 'income_other' : 'other';
+    return '';
+  }
+  function guessCategory(merchant, type, raw) {
+    var byMerchant = matchWords((merchant || '').toLowerCase(), type);
+    if (byMerchant) return byMerchant;
+    if (raw && PERSON_TRANSFER.test(raw)) return type === 'credit' ? 'income_transfer' : 'transfer';
+    return matchWords(((merchant || '') + ' ' + (raw || '')).toLowerCase(), type) || (type === 'credit' ? 'income_other' : 'other');
   }
 
   // الفئة الفرعية داخل فئة معروفة، أو '' إن لم تتضح
@@ -259,7 +266,7 @@
     promo: /\boffer\b|promo|% ?off|\bwin\b|cashback offer|exclusive|limited time|عرض|عروض|تخفيض|اربح|استمتع ب|خصم \d+ ?%|\d+ ?% خصم/i,
     reminder: /reminder|due date|is due|payment due|will be debited|scheduled|تذكير|موعد الاستحقاق|تاريخ الاستحقاق|مستحق|سيتم خصم/i,
     balance: /\b(?:avl\.?|available|avail\.?|ledger|closing|current)?\s*bal(?:ance)?\b|الرصيد|رصيدك|رصيد/i,
-    debit: /debited|\bdebit\b(?! card)|purchase|was used|used at|used for|تم استخدام|spent|withdrawn|withdrawal|\bpaid\b|payment of|\bpos\b|transferred to|sent to|charged|deducted|تم خصم|خصم مبلغ|خُصم|مدين|شراء|عملية شراء|سحب|دفع|مشتريات|تحويل إلى|تحويل الى|حوالة صادرة|سداد|مخصوم/i,
+    debit: /debited|\bdebit\b(?! card)|purchase|was used|used at|used for|تم استخدام|spent|withdrawn|withdrawal|\bpaid\b|payment of|\bpos\b|transferred to|sent to|\b(?:have|has) sent\b|\bsent\s+(?:[A-Z]{3}|ر\.?ع)|charged|deducted|تم خصم|خصم مبلغ|خُصم|مدين|شراء|عملية شراء|سحب|دفع|مشتريات|تحويل إلى|تحويل الى|حوالة صادرة|سداد|مخصوم|أرسلت|ارسلت|حولت|حوّلت/i,
     credit: /credited|\bcredit\b(?! card)|deposited|deposit|received|salary|refund|reversal|transferred from|إيداع|ايداع|أُودع|أودع|إضافة|اضافة|دائن|راتب|استرداد|حوالة واردة|تحويل وارد|تم استلام|استلمت/i
   };
 
@@ -279,7 +286,7 @@
 
   function cleanMerchant(m) {
     if (!m) return '';
-    m = m.replace(/\s+/g, ' ').trim()
+    m = m.replace(/[#*]{2,}/g, '…').replace(/\s+/g, ' ').trim()
       .replace(/[\s\-:]+$/, '')
       .replace(/\s+\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?.*$/, '')
       .replace(/\s+(on|at|for|ref|بتاريخ|في)$/i, '')
@@ -293,7 +300,7 @@
     var pats = [
       /(?:\bat\b|@)\s+([A-Za-z0-9&'’.\- ]{2,40}?)(?=\s+(?:on|for|with|using|dated|ref|in|via|card)\b|[,;\n]|\.\s|\.$|$)/i,
       /(?:لدى|عند)\s+([^\n،,؛]{2,40}?)(?=\s+(?:بتاريخ|في تاريخ|بمبلغ|بقيمة|رصيد|الرصيد|المتاح)|[\n،,؛]|\.\s|$)/,
-      /\b(?:to|from)\s+([A-Za-z][A-Za-z0-9&'’.\- ]{1,40}?)(?=\s+(?:on|ref|for|via)\b|[,;\n]|\.\s|\.$|$)/i,
+      /\b(?:to|from)\s+([A-Za-z][A-Za-z0-9&'’.\-#*xX ]{1,60}?)(?=\s+(?:on|ref|for|via|from|to)\b|[,;\n]|\.\s|\.$|$)/i,
       /(?:إلى|الى|من)\s+([^\n،,؛\d]{2,40}?)(?=\s+(?:بتاريخ|في تاريخ|بمبلغ|بقيمة|رصيد|الرصيد)|[\n،,؛]|\.\s|$)/,
       /\bin\s+([A-Z][A-Za-z0-9&'’.\- ]{2,40}?)(?=\s+(?:on|for)\b|[,;\n]|\.\s|$)/,
       /(?:في)\s+([^\n،,؛\d]{2,40}?)(?=\s+(?:بتاريخ|في تاريخ|بمبلغ|بقيمة|رصيد|الرصيد)|[\n،,؛]|\.\s|$)/
@@ -1185,8 +1192,12 @@
     var input = JSON.parse(inputJson);
     var now = nowIso ? new Date(nowIso) : new Date();
     var r = ingestSms(state, input, now);
-    var changed = r.status !== 'duplicate';
-    if (changed) state.rev = (state.rev || 0) + 1;
+    // سجل ما وصل من الاختصار ليتأكد المستخدم أن الأتمتة تعمل
+    if (!Array.isArray(state.inbox)) state.inbox = [];
+    state.inbox.unshift({ at: now.toISOString(), text: String(input.text || '').slice(0, 220), status: r.status, result: describeResult(state, r) });
+    state.inbox = state.inbox.slice(0, 15);
+    var changed = true;
+    state.rev = (state.rev || 0) + 1;
     return JSON.stringify({
       changed: changed,
       state: state,

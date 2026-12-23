@@ -326,7 +326,9 @@ test('processSms يعمل بنصوص JSON كما يستدعيه Swift', () => {
   assert.match(out.message, /أضيف خصم 2\.500 ر\.ع/);
   assert.ok(Array.isArray(out.plan));
   const again = JSON.parse(C.processSms(JSON.stringify(out.state), JSON.stringify({ text: 'debited OMR 2.500 at OMAN OIL', sender: 'B', receivedAt: at(15, 7) }), NOW.toISOString()));
-  assert.equal(again.changed, false);
+  assert.equal(again.status, 'duplicate');
+  assert.equal(again.state.txns.length, 1);
+  assert.equal(again.state.inbox.length, 2);
 });
 
 test('تنسيق المبالغ', () => {
@@ -413,4 +415,19 @@ test('الإنجليزية: أسماء الفئات والعملة والتنب�
   s.settings.lang = 'ar';
   assert.equal(C.describeResult(s, r), 'أضيف خصم 2.500 ر.ع من SHELL');
   assert.equal(C.CAT.car.name, 'السيارة');
+});
+
+test('رسالة تحويل بالجوال (You have sent OMR … to) خصم تحت التحويلات، والوارد تحويل وارد', () => {
+  const s = fresh();
+  const out = C.ingestSms(s, { text: 'Dear Customer, You have sent OMR 5.400 to IMAN################HADI from your a/c 0366XXXXXXXX0011 on 23/12/2026 14:04:11 using Mobile Payment services. Txn Id BMCT016514313567. Avl Bal OMR 775.181.', sender: 'BankMuscat', receivedAt: at(15, 14) }, NOW);
+  assert.equal(out.status, 'added');
+  assert.equal(out.txn.type, 'debit');
+  assert.equal(out.txn.amount, 5.4);
+  assert.equal(out.txn.balance, 775.181);
+  assert.equal(out.txn.category, 'transfer');
+  assert.equal(out.txn.merchant, 'IMAN…HADI');
+  const inn = C.ingestSms(s, { text: 'Dear Customer, You have received OMR 20.000 from AHMED####SAID to your a/c 0366XXXXXXXX0011 on 23/12/2026 using Mobile Payment services. Avl Bal OMR 795.181.', sender: 'BankMuscat', receivedAt: at(15, 15) }, NOW);
+  assert.equal(inn.txn.type, 'credit');
+  assert.equal(inn.txn.category, 'income_transfer');
+  assert.equal(inn.txn.merchant, 'AHMED…SAID');
 });

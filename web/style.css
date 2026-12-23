@@ -259,3 +259,7 @@ textarea.in { min-height: 110px; resize: vertical; }
 .gstep p { font-size: 14px; line-height: 1.6; margin: 8px 2px 2px; }
 @keyframes gpulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .gtap, .ghl { animation: gpulse 1.4s ease-in-out infinite; }
+.inbox { border-top: 1px solid var(--line, rgba(0,0,0,.08)); padding: 8px 0; }
+.inbox:first-of-type { border-top: 0; }
+.inbox .ok { color: var(--good, #1a8f4e); font-weight: 600; }
+.inbox .msg { margin-top: 3px; direction: ltr; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

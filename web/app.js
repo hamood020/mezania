@@ -499,9 +499,23 @@
     }).join('') + '</div><p class="small muted" style="margin:6px 0 10px">' + esc(tl('اسحب لترى الخطوة التالية. الرسوم توضيحية وقد يختلف شكل الشاشات قليلا حسب نسخة iOS.', 'Swipe for the next step. Drawings are illustrative; screens may look slightly different on your iOS version.')) + '</p>';
   }
 
+  function inboxCard() {
+    var items = state.inbox || [];
+    var h = '<div class="card"><b style="display:block;margin-bottom:6px">' + T('آخر الرسائل الواصلة من الاختصار') + '</b>';
+    if (!items.length) return h + '<p class="small muted" style="margin:0">' + T('لم تصل أي رسالة من الاختصار بعد. بعد الإعداد، ستظهر هنا كل رسالة بنك تصل ونتيجتها، فتعرف أن الأتمتة تعمل.') + '</p></div>';
+    return h + items.map(function (m) {
+      var ok = m.status === 'added' || m.status === 'merged' || m.status === 'linked';
+      return '<div class="inbox"><div class="row between"><span class="small ' + (ok ? 'ok' : 'muted') + '">' + (ok ? '✓ ' : '• ') + esc(m.result) + '</span><span class="small muted num">' + esc(fmtWhen(m.at)) + '</span></div><div class="small muted msg">' + esc(m.text) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function fmtWhen(iso) {
+    var d = new Date(iso);
+    return d.getDate() + ' ' + mShort(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
   function viewShortcut() {
     var h = header({ title: T('إعداد الاختصار'), short: true, left: T('<button class="ib" data-go="settings" aria-label="رجوع">') + icon('back') + '</button>' });
-    h += '<div class="body" style="margin-top:14px">';
+    h += '<div class="body" style="margin-top:14px">' + inboxCard();
     h += T('<div class="card"><b>رسائل البنك تلقائيا</b><p class="small muted">الآيفون لا يسمح للتطبيقات بقراءة الرسائل، فنستعمل أتمتة في تطبيق «الاختصارات» تمرر رسالة البنك إلى ميزانيتي عند وصولها. تضبطها مرة واحدة فقط:</p>') +
       shortcutGuide() +
       T('<button class="btn ghost" id="s-shortcuts">فتح الاختصارات</button><button class="btn ghost" id="s-paste">تجربة: الصق رسالة بنك</button></div>');
