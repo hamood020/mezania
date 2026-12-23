@@ -52,15 +52,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "إلغاء", style: .cancel) { _ in completionHandler(false) })
-        alert.addAction(UIAlertAction(title: "تأكيد", style: .destructive) { _ in completionHandler(true) })
+        alert.addAction(UIAlertAction(title: Lang.t("إلغاء", "Cancel"), style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: Lang.t("تأكيد", "Confirm"), style: .destructive) { _ in completionHandler(true) })
         present(alert, animated: true)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "حسنا", style: .default) { _ in completionHandler() })
+        alert.addAction(UIAlertAction(title: Lang.t("حسنا", "OK"), style: .default) { _ in completionHandler() })
         present(alert, animated: true)
     }
 

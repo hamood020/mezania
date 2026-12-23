@@ -3,7 +3,7 @@ import VisionKit
 
 enum ScanError: LocalizedError {
     case unavailable
-    var errorDescription: String? { "الكاميرا الحية غير متاحة على هذا الجهاز. ارفع صورة الفاتورة بدلا منها." }
+    var errorDescription: String? { Lang.t("الكاميرا الحية غير متاحة على هذا الجهاز. ارفع صورة الفاتورة بدلا منها.", "Live camera isn't available on this device. Upload a photo of the receipt instead.") }
 }
 
 /// الكاميرا الحية: تقرأ النص باستمرار، وتعتمد الإجمالي بعد ثباته في ثلاث قراءات متتالية.
@@ -63,7 +63,7 @@ final class LiveScanner: NSObject, DataScannerViewControllerDelegate {
         panel.layer.cornerRadius = 18
         panel.translatesAutoresizingMaskIntoConstraints = false
 
-        label.text = "وجّه الكاميرا إلى إجمالي الفاتورة"
+        label.text = Lang.t("وجّه الكاميرا إلى إجمالي الفاتورة", "Point the camera at the receipt total")
         label.textColor = .white
         label.font = .systemFont(ofSize: 17, weight: .semibold)
         label.textAlignment = .center
@@ -73,12 +73,12 @@ final class LiveScanner: NSObject, DataScannerViewControllerDelegate {
         progress.trackTintColor = UIColor.white.withAlphaComponent(0.2)
 
         let cancel = UIButton(type: .system)
-        cancel.setTitle("إلغاء", for: .normal)
+        cancel.setTitle(Lang.t("إلغاء", "Cancel"), for: .normal)
         cancel.tintColor = .white
         cancel.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
 
         let use = UIButton(type: .system)
-        use.setTitle("استخدم القراءة الحالية", for: .normal)
+        use.setTitle(Lang.t("استخدم القراءة الحالية", "Use current reading"), for: .normal)
         use.tintColor = UIColor(red: 0.95, green: 0.78, blue: 0.47, alpha: 1)
         use.addAction(UIAction { [weak self] _ in self?.finish(self?.lastResult) }, for: .touchUpInside)
 
@@ -136,7 +136,7 @@ final class LiveScanner: NSObject, DataScannerViewControllerDelegate {
         let (stable, p) = Engine.shared.pushStable(total)
         progress.setProgress(Float(p), animated: true)
         if let total {
-            label.text = "الإجمالي: " + String(format: "%.3f", total)
+            label.text = Lang.t("الإجمالي: ", "Total: ") + String(format: "%.3f", total)
         }
         if stable != nil {
             UINotificationFeedbackGenerator().notificationOccurred(.success)

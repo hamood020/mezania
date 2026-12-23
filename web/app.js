@@ -33,7 +33,8 @@
     },
     importBackup: function () { return null; },
     haptic: function () { return true; },
-    openShortcuts: function () { toast('يفتح تطبيق الاختصارات على الآيفون'); return true; }
+    openShortcuts: function () { toast(T('يفتح تطبيق الاختصارات على الآيفون')); return true; },
+    setLanguage: function () { return true; }
   };
 
   // ------------------------------------------------------------ الأيقونات
@@ -57,7 +58,7 @@
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
     bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>'
   };
-  function icon(n, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
+  function icon(n, cls) { return '<svg class="i ' + (cls || '') + (n === 'back' || n === 'chev' ? ' flip' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
 
   // ------------------------------------------------------------ الحالة
   var state = C.defaultState();
@@ -69,7 +70,7 @@
     return call('saveState', { json: JSON.stringify(state), rev: state.rev }).then(function (r) {
       if (r && r.ok === false) {
         state = C.migrate(r.json ? JSON.parse(r.json) : null);
-        toast('وصلت حركة جديدة أثناء التعديل. حُدّثت البيانات، فأعد المحاولة.');
+        toast(T('وصلت حركة جديدة أثناء التعديل. حُدّثت البيانات، فأعد المحاولة.'));
         render();
         return false;
       }
@@ -90,6 +91,19 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function cur() { return state.settings.currency; }
+  function en() { return state.settings.lang === 'en'; }
+  var EN = window.I18N_EN || {};
+  // النص العربي مفتاح الترجمة: في الإنجليزية يُستبدل بمقابله إن وُجد
+  function T(ar) { return en() && Object.prototype.hasOwnProperty.call(EN, ar) ? EN[ar] : ar; }
+  function applyLang() {
+    C.setLang(state.settings.lang);
+    document.documentElement.lang = en() ? 'en' : 'ar';
+    document.documentElement.dir = en() ? 'ltr' : 'rtl';
+    document.title = en() ? 'Mezania' : T('ميزانيتي');
+  }
+  function langSelect(id) {
+    return '<select class="in" id="' + id + '"><option value="ar"' + (en() ? '' : ' selected') + T('>العربية</option><option value="en"') + (en() ? ' selected' : '') + '>English</option></select>';
+  }
   function hidden() { return !!state.settings.hideAmounts; }
   function plain(v, c) { return C.formatMoney(v, c || cur()); }
   function money(v, c, always) {
@@ -108,18 +122,18 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, ms || 2600);
   }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function mShort(d) { return C.AR_MONTHS[d.getMonth()].slice(0, 3); }
+  function mShort(d) { return C.months()[d.getMonth()].slice(0, 3); }
   function fmtDate(iso, withTime) {
     var d = new Date(iso);
-    var s = d.getDate() + ' ' + C.AR_MONTHS[d.getMonth()];
-    if (withTime) s += '، ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var s = d.getDate() + ' ' + C.months()[d.getMonth()];
+    if (withTime) s += T('، ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
     return s;
   }
   function timeOf(iso) { var d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function localInput(iso) { var d = new Date(iso); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function dayLabel(iso) {
     var k = C.dayKey(iso), today = C.dayKey(new Date()), y = C.dayKey(C.addDays(new Date(), -1));
-    return k === today ? 'اليوم' : k === y ? 'أمس' : fmtDate(iso);
+    return k === today ? T('اليوم') : k === y ? T('أمس') : fmtDate(iso);
   }
   function catOf(id) { return C.CAT[id] || C.CAT.other; }
   function field(label, inner) { return '<label class="f"><span>' + label + '</span>' + inner + '</label>'; }
@@ -129,12 +143,13 @@
 
   function inDays(iso) {
     var n = Math.round((C.startOfDay(iso) - C.startOfDay(new Date())) / 86400000);
-    if (n === 0) return 'اليوم';
-    if (n === 1) return 'غدا';
-    if (n === 2) return 'بعد يومين';
-    if (n > 2) return 'بعد ' + n + (n <= 10 ? ' أيام' : ' يوما');
-    if (n === -1) return 'متأخر يوما';
-    return 'متأخر ' + (-n) + (-n <= 10 ? ' أيام' : ' يوما');
+    if (en()) return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 1 ? 'In ' + n + ' days' : n === -1 ? '1 day late' : (-n) + ' days late';
+    if (n === 0) return T('اليوم');
+    if (n === 1) return T('غدا');
+    if (n === 2) return T('بعد يومين');
+    if (n > 2) return T('بعد ') + n + (n <= 10 ? T(' أيام') : T(' يوما'));
+    if (n === -1) return T('متأخر يوما');
+    return T('متأخر ') + (-n) + (-n <= 10 ? T(' أيام') : T(' يوما'));
   }
 
   // ------------------------------------------------------------ عناصر مشتركة
@@ -144,14 +159,14 @@
       '<span class="title">' + opts.title + '</span>' +
       (opts.right || '<span style="width:36px"></span>') + '</div>' + (opts.body || '') + '</header>';
   }
-  function eyeBtn() { return '<button class="ib" id="eye" aria-label="' + (hidden() ? 'إظهار المبالغ' : 'إخفاء المبالغ') + '">' + icon(hidden() ? 'eyeOff' : 'eye') + '</button>'; }
-  function gearBtn() { return '<button class="ib" data-go="settings" aria-label="الإعدادات">' + icon('gear') + '</button>'; }
-  function backBtn() { return '<button class="ib" data-go="home" aria-label="رجوع">' + icon('back') + '</button>'; }
+  function eyeBtn() { return '<button class="ib" id="eye" aria-label="' + (hidden() ? T('إظهار المبالغ') : T('إخفاء المبالغ')) + '">' + icon(hidden() ? 'eyeOff' : 'eye') + '</button>'; }
+  function gearBtn() { return T('<button class="ib" data-go="settings" aria-label="الإعدادات">') + icon('gear') + '</button>'; }
+  function backBtn() { return T('<button class="ib" data-go="home" aria-label="رجوع">') + icon('back') + '</button>'; }
 
   function txItem(t) {
     var c = catOf(t.category), base = cur();
-    var src = t.source === 'sms' ? 'رسالة' : t.source === 'receipt' ? 'فاتورة' : 'يدوي';
-    var badge = t.fixed ? '<span class="badge">ثابت</span>' : t.linked ? '<span class="badge">مطابقة</span>' : '';
+    var src = t.source === 'sms' ? T('رسالة') : t.source === 'receipt' ? T('فاتورة') : T('يدوي');
+    var badge = t.fixed ? T('<span class="badge">ثابت</span>') : t.linked ? T('<span class="badge">مطابقة</span>') : '';
     var title = t.merchant || (t.fixed && fixedName(t.fixedId)) || c.name;
     var sub = t.fixed && t.fixedId ? fixedName(t.fixedId) : c.name + (t.sub && C.subName(t.category, t.sub) ? ' · ' + C.subName(t.category, t.sub) : '');
     var foreign = t.currency !== base && !hidden() ? '<span class="s">' + esc(C.formatMoney(t.amount, t.currency)) + '</span>' : '';
@@ -177,22 +192,22 @@
   function fixedItem(f) {
     var d = new Date(f.due);
     var cls = f.status;
-    var sub = f.status === 'paid' ? 'دُفع ' + fmtDate(f.paidDate) : f.status === 'upcoming' ? 'القادم ' + fmtDate(f.due) : inDays(f.due);
+    var sub = f.status === 'paid' ? T('دُفع ') + fmtDate(f.paidDate) : f.status === 'upcoming' ? T('القادم ') + fmtDate(f.due) : inDays(f.due);
     var subCls = f.status === 'late' ? 'bad' : f.status === 'due' ? 'warn' : 'muted';
     var st = f.status === 'paid' ? icon('check', 'st paid') : f.status === 'late' ? icon('alert', 'st late') : f.status === 'due' ? icon('wait', 'st due') : icon('clock', 'st upcoming');
     var shown = f.status === 'paid' ? new Date(f.paidDate) : d;
     return '<div class="item" data-fixed="' + esc(f.id) + '"><div class="date ' + cls + '"><b>' + shown.getDate() + '</b><span>' + mShort(shown) + '</span></div>' +
       '<div class="grow"><div class="t">' + esc(f.name) + '</div><div class="m"><span class="' + subCls + '">' + esc(sub) + '</span> · ' + esc(f.everyLabel) + '</div></div>' +
       '<div class="a">' + money(f.status === 'paid' ? f.paidAmount : f.amount) + '</div>' +
-      (f.status === 'due' || f.status === 'late' ? '<button class="paybtn" data-pay="' + esc(f.id) + '">تم الدفع</button>' : st) + '</div>';
+      (f.status === 'due' || f.status === 'late' ? '<button class="paybtn" data-pay="' + esc(f.id) + T('">تم الدفع</button>') : st) + '</div>';
   }
 
   function ring(f) {
     var r = 30, c = 2 * Math.PI * r, v = Math.min(1, Math.max(0, f));
     return '<svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + r + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="7"/>' +
       '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="' + (f > 1 ? '#ffb4a8' : '#fff') + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * v) + ' ' + c + '" transform="rotate(-90 38 38)"/>' +
-      '<text x="38" y="38" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">' + Math.round(f * 100) + '٪</text>' +
-      '<text x="38" y="52" text-anchor="middle" font-size="9.5" fill="#b5d4f4">مصروف</text></svg>';
+      '<text x="38" y="38" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">' + Math.round(f * 100) + T('٪</text>') +
+      T('<text x="38" y="52" text-anchor="middle" font-size="9.5" fill="#b5d4f4">مصروف</text></svg>');
   }
 
   // ------------------------------------------------------------ الرئيسية
@@ -201,31 +216,31 @@
     var noBudget = !(s.budget > 0);
     var used = s.budget > 0 ? s.spent / s.budget : 0;
     var elapsed = (s.period.dayIndex + 1) / s.period.days;
-    var pill = noBudget ? '' : used > 1 ? '<span class="pill bad">تجاوزت الميزانية</span>' : used > elapsed + 0.08 ? '<span class="pill warn">أسرع من الخطة</span>' : '<span class="pill">ضمن الخطة</span>';
+    var pill = noBudget ? '' : used > 1 ? T('<span class="pill bad">تجاوزت الميزانية</span>') : used > elapsed + 0.08 ? T('<span class="pill warn">أسرع من الخطة</span>') : T('<span class="pill">ضمن الخطة</span>');
     var fixedLeft = s.fixedItems.filter(function (f) { return f.status !== 'paid'; }).reduce(function (a, f) { return a + f.amount; }, 0);
-    var body = '<div class="hero"><div class="grow"><div class="row" style="gap:8px"><span class="k">آمن للصرف</span>' + pill + '</div>' +
-      '<div class="big">' + amountOnly(noBudget ? 0 : s.remaining) + ' <small>' + esc(C.CURRENCIES[cur()].short) + '</small></div>' +
-      '<div class="k">حتى الراتب القادم · بقي ' + s.period.daysLeft + ' يوما</div></div>' + ring(used) + '</div>' +
-      '<div class="chips"><div><span>حد اليوم</span><b>' + amountOnly(Math.max(0, s.todayLeft)) + '</b></div>' +
-      '<div><span>التزامات باقية</span><b>' + (fixedLeft ? '−' : '') + amountOnly(fixedLeft) + '</b></div>' +
-      '<div><span>الادخار</span><b>' + (s.savings ? '−' : '') + amountOnly(s.savings) + '</b></div></div>';
-    var h = header({ cls: 'home', title: C.AR_MONTHS[new Date().getMonth()], left: gearBtn(), right: eyeBtn(), body: body });
+    var body = T('<div class="hero"><div class="grow"><div class="row" style="gap:8px"><span class="k">آمن للصرف</span>') + pill + '</div>' +
+      '<div class="big">' + amountOnly(noBudget ? 0 : s.remaining) + ' <small>' + esc(C.curShort(cur())) + '</small></div>' +
+      T('<div class="k">حتى الراتب القادم · بقي ') + s.period.daysLeft + T(' يوما</div></div>') + ring(used) + '</div>' +
+      T('<div class="chips"><div><span>حد اليوم</span><b>') + amountOnly(Math.max(0, s.todayLeft)) + '</b></div>' +
+      T('<div><span>التزامات باقية</span><b>') + (fixedLeft ? '−' : '') + amountOnly(fixedLeft) + '</b></div>' +
+      T('<div><span>الادخار</span><b>') + (s.savings ? '−' : '') + amountOnly(s.savings) + '</b></div></div>';
+    var h = header({ cls: 'home', title: C.months()[new Date().getMonth()], left: gearBtn(), right: eyeBtn(), body: body });
     h += '<div class="pair">' +
-      '<div class="c"><div class="k" style="color:var(--in)">' + icon('inArrow') + 'الدخل</div><div class="v">' + money(s.income) + '</div></div>' +
-      '<div class="c"><div class="k" style="color:var(--out)">' + icon('outArrow') + 'المصروف</div><div class="v">' + money(s.spent) + '</div></div></div>';
-    h += '<div class="body"><form class="quick" id="quick"><input class="in" id="quickText" placeholder="اكتب بسرعة: قهوة 1.5" autocomplete="off"><button class="qb" aria-label="إضافة">' + icon('plus') + '</button></form>';
-    if (noBudget) h += '<div class="empty" style="margin-top:14px">أدخل راتبك ليُحسب المتبقي وحد اليوم.<br><button data-go="budget">حساب الميزانية</button></div>';
+      '<div class="c"><div class="k" style="color:var(--in)">' + icon('inArrow') + T('الدخل</div><div class="v">') + money(s.income) + '</div></div>' +
+      '<div class="c"><div class="k" style="color:var(--out)">' + icon('outArrow') + T('المصروف</div><div class="v">') + money(s.spent) + '</div></div></div>';
+    h += T('<div class="body"><form class="quick" id="quick"><input class="in" id="quickText" placeholder="اكتب بسرعة: قهوة 1.5" autocomplete="off"><button class="qb" aria-label="إضافة">') + icon('plus') + '</button></form>';
+    if (noBudget) h += T('<div class="empty" style="margin-top:14px">أدخل راتبك ليُحسب المتبقي وحد اليوم.<br><button data-go="budget">حساب الميزانية</button></div>');
 
     var pending = s.fixedItems.filter(function (f) { return f.status === 'late' || f.status === 'due'; })
       .sort(function (a, b) { return new Date(a.due) - new Date(b.due); });
-    h += '<div class="sec"><h2>الالتزامات القادمة</h2><button class="more" data-go="budget">الكل</button></div>';
+    h += T('<div class="sec"><h2>الالتزامات القادمة</h2><button class="more" data-go="budget">الكل</button></div>');
     if (pending.length) h += pending.slice(0, 2).map(fixedItem).join('');
-    else if (state.settings.fixed.length) h += '<div class="empty">دفعت كل التزامات هذا الشهر ✓</div>';
-    else h += '<div class="empty">أضف الإيجار والجمعية والمدرسة وغيرها لتُخصم من راتبك.<br><button id="fx-add">إضافة التزام</button></div>';
+    else if (state.settings.fixed.length) h += T('<div class="empty">دفعت كل التزامات هذا الشهر ✓</div>');
+    else h += T('<div class="empty">أضف الإيجار والجمعية والمدرسة وغيرها لتُخصم من راتبك.<br><button id="fx-add">إضافة التزام</button></div>');
 
     var recent = state.txns.slice(0, 6);
-    h += '<div class="sec"><h2>آخر الحركات</h2><button class="more" data-go="txns">الكل</button></div>';
-    h += recent.length ? groupedTxns(recent).replace('<div class="day">', '<div class="day" style="margin-top:0">') : '<div class="empty">لا حركات بعد. اضغط + للإضافة، أو اضبط رسائل البنك من الإعدادات.</div>';
+    h += T('<div class="sec"><h2>آخر الحركات</h2><button class="more" data-go="txns">الكل</button></div>');
+    h += recent.length ? groupedTxns(recent).replace('<div class="day">', '<div class="day" style="margin-top:0">') : T('<div class="empty">لا حركات بعد. اضغط + للإضافة، أو اضبط رسائل البنك من الإعدادات.</div>');
     return h + '</div>';
   }
 
@@ -239,12 +254,12 @@
       if (!q) return true;
       return ((t.merchant || '') + ' ' + catOf(t.category).name + ' ' + C.subName(t.category, t.sub) + ' ' + (t.note || '') + ' ' + fixedName(t.fixedId)).toLowerCase().indexOf(q) !== -1;
     });
-    var h = header({ title: 'الحركات', short: true, right: eyeBtn(),
-      body: '<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="' + esc(txFilter.q) + '" style="margin-top:12px;background:rgba(255,255,255,.95);color:#0b2540;border:0">' });
-    h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', 'الكل'], ['debit', 'المصروف'], ['fixed', 'الثابتة'], ['credit', 'الدخل']].map(function (o) {
+    var h = header({ title: T('الحركات'), short: true, right: eyeBtn(),
+      body: T('<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="') + esc(txFilter.q) + '" style="margin-top:12px;background:rgba(255,255,255,.95);color:#0b2540;border:0">' });
+    h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', T('الكل')], ['debit', T('المصروف')], ['fixed', T('الثابتة')], ['credit', T('الدخل')]].map(function (o) {
       return '<button data-v="' + o[0] + '" class="' + (txFilter.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
     }).join('') + '</div>';
-    h += list.length ? groupedTxns(list) : '<div class="empty">لا نتائج.</div>';
+    h += list.length ? groupedTxns(list) : T('<div class="empty">لا نتائج.</div>');
     return h + '</div>';
   }
 
@@ -254,7 +269,7 @@
     var r = 46, c = 2 * Math.PI * r, off = 0;
     var top = list.slice(0, 4), rest = list.slice(4).reduce(function (a, x) { return a + x.spent; }, 0);
     var parts = top.map(function (x) { return { name: x.name, v: x.spent }; });
-    if (rest > 0) parts.push({ name: 'أخرى', v: rest });
+    if (rest > 0) parts.push({ name: T('أخرى'), v: rest });
     var arcs = parts.map(function (p, i) {
       var len = c * p.v / (total || 1);
       var s = '<circle cx="64" cy="64" r="' + r + '" fill="none" stroke="' + DONUT[i] + '" stroke-width="16" stroke-dasharray="' + Math.max(0, len - 1.5) + ' ' + c + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 64 64)"/>';
@@ -262,9 +277,9 @@
     }).join('');
     var svg = '<svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="16"/>' + arcs +
       '<text x="64" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="var(--ink)">' + esc(amountOnly(total)) + '</text>' +
-      '<text x="64" y="80" text-anchor="middle" font-size="11" fill="var(--muted)">' + esc(C.CURRENCIES[cur()].short) + '</text></svg>';
+      '<text x="64" y="80" text-anchor="middle" font-size="11" fill="var(--muted)">' + esc(C.curShort(cur())) + '</text></svg>';
     var legend = parts.map(function (p, i) {
-      return '<div class="l"><span><i style="background:' + DONUT[i] + '"></i>' + esc(p.name) + '</span><span class="muted">' + Math.round(p.v / (total || 1) * 100) + '٪</span></div>';
+      return '<div class="l"><span><i style="background:' + DONUT[i] + '"></i>' + esc(p.name) + '</span><span class="muted">' + Math.round(p.v / (total || 1) * 100) + T('٪</span></div>');
     }).join('');
     return '<div class="donut">' + svg + '<div class="legend">' + legend + '</div></div>';
   }
@@ -281,7 +296,7 @@
     var W = 320, H = 130, P = { l: 6, r: 6, t: 8, b: 18 };
     var pts = s.cumulative, n = pts.length;
     var max = Math.max(s.budget, pts.reduce(function (m, p) { return Math.max(m, p.actual || 0); }, 0)) || 1;
-    var x = function (i) { return W - P.r - (W - P.l - P.r) * (i / Math.max(1, n - 1)); };
+    var x = function (i) { var f = (W - P.l - P.r) * (i / Math.max(1, n - 1)); return en() ? P.l + f : W - P.r - f; };
     var y = function (v) { return H - P.b - (H - P.t - P.b) * (v / max); };
     var plan = pts.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.plan).toFixed(1); }).join(' ');
     var act = pts.filter(function (p) { return p.actual != null; });
@@ -299,7 +314,7 @@
       '<path d="' + plan + '" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4"/>' +
       '<path d="' + actual + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linejoin="round"/>' +
       (lastA ? '<circle cx="' + x(lastA.day) + '" cy="' + y(lastA.actual) + '" r="4" fill="' + col + '"/>' : '') + labels + '</svg>' +
-      '<div class="lg"><span><i style="background:' + col + '"></i>صرفك</span><span><i style="background:var(--muted)"></i>الخطة</span></div>';
+      '<div class="lg"><span><i style="background:' + col + T('"></i>صرفك</span><span><i style="background:var(--muted)"></i>الخطة</span></div>');
   }
 
   function healthRing(score) {
@@ -322,10 +337,10 @@
     });
     var cats = Object.keys(by).filter(function (k) { return C.CAT[k] && C.CAT[k].subs.length; }).sort(function (a, b) { return by[b].total - by[a].total; });
     if (!cats.length) return '';
-    return '<div class="card"><b style="display:block;margin-bottom:6px">التفاصيل داخل كل فئة</b>' + cats.map(function (k) {
+    return T('<div class="card"><b style="display:block;margin-bottom:6px">التفاصيل داخل كل فئة</b>') + cats.map(function (k) {
       var c = C.CAT[k], subs = by[k].subs;
       var rows = Object.keys(subs).sort(function (a, b) { return subs[b] - subs[a]; }).map(function (sk) {
-        return '<div class="sb"><span>' + esc(C.subName(k, sk) || 'بدون تحديد') + '</span><i style="width:' + Math.max(4, subs[sk] / by[k].total * 100) + '%"></i><span class="num">' + esc(amountOnly(subs[sk])) + '</span></div>';
+        return '<div class="sb"><span>' + esc(C.subName(k, sk) || T('بدون تحديد')) + '</span><i style="width:' + Math.max(4, subs[sk] / by[k].total * 100) + '%"></i><span class="num">' + esc(amountOnly(subs[sk])) + '</span></div>';
       }).join('');
       return '<div class="sbg"><div class="row between"><span>' + c.icon + ' ' + esc(c.name) + '</span><b>' + money(by[k].total) + '</b></div>' + rows + '</div>';
     }).join('') + '</div>';
@@ -334,19 +349,19 @@
   function viewAnalysis() {
     var s = C.summary(state, new Date());
     var ins = C.insights(state, new Date());
-    var h = header({ title: 'التحليل', short: true, right: eyeBtn() });
+    var h = header({ title: T('التحليل'), short: true, right: eyeBtn() });
     h += '<div class="body" style="margin-top:14px">';
-    h += '<div class="card"><div class="row between" style="margin-bottom:10px"><b>الصرف شهريا</b><span class="small muted">دون الالتزامات الثابتة</span></div>' + monthBars(s.history) + '</div>';
-    h += '<div class="card"><b style="display:block;margin-bottom:10px">التوزيع على الفئات</b>' + (s.spent > 0 ? donut(s.byCategory.filter(function (x) { return x.spent > 0; }).sort(function (a, b) { return b.spent - a.spent; }), s.spent) : '<div class="muted small">لا مصروفات هذا الشهر بعد.</div>') + '</div>';
+    h += T('<div class="card"><div class="row between" style="margin-bottom:10px"><b>الصرف شهريا</b><span class="small muted">دون الالتزامات الثابتة</span></div>') + monthBars(s.history) + '</div>';
+    h += T('<div class="card"><b style="display:block;margin-bottom:10px">التوزيع على الفئات</b>') + (s.spent > 0 ? donut(s.byCategory.filter(function (x) { return x.spent > 0; }).sort(function (a, b) { return b.spent - a.spent; }), s.spent) : T('<div class="muted small">لا مصروفات هذا الشهر بعد.</div>')) + '</div>';
     h += subBreakdown(s);
-    h += '<div class="card health">' + healthRing(s.health.score) + '<div class="grow"><b>الصحة المالية ' + (s.health.score == null ? '' : '· ' + esc(s.health.label)) + '</b>' +
-      '<div class="small muted">' + (s.health.reasons.length ? s.health.reasons.map(esc).join('، ') : s.health.score == null ? 'أدخل راتبك من صفحة الميزانية.' : 'صرفك ضمن الخطة.') + '</div></div></div>';
+    h += '<div class="card health">' + healthRing(s.health.score) + T('<div class="grow"><b>الصحة المالية ') + (s.health.score == null ? '' : '· ' + esc(s.health.label)) + '</b>' +
+      '<div class="small muted">' + (s.health.reasons.length ? s.health.reasons.map(esc).join(T('، ')) : s.health.score == null ? T('أدخل راتبك من صفحة الميزانية.') : T('صرفك ضمن الخطة.')) + '</div></div></div>';
     if (ins.length) {
-      h += '<div class="sec"><h2>مقترحات</h2></div>' + ins.slice(0, 4).map(function (i) {
+      h += T('<div class="sec"><h2>مقترحات</h2></div>') + ins.slice(0, 4).map(function (i) {
         return '<div class="tip ' + (i.level === 'alert' ? 'alert' : '') + '">' + icon(i.level === 'alert' ? 'alert' : 'bulb') + '<div><b>' + esc(i.title) + '</b>' + esc(i.body) + '</div></div>';
       }).join('');
     }
-    h += '<div class="card" style="margin-top:10px"><b style="display:block;margin-bottom:6px">الصرف التراكمي مقابل الخطة</b>' + cumChart(s) + '</div>';
+    h += T('<div class="card" style="margin-top:10px"><b style="display:block;margin-bottom:6px">الصرف التراكمي مقابل الخطة</b>') + cumChart(s) + '</div>';
     return h + '</div>';
   }
 
@@ -354,87 +369,186 @@
   function viewBudget() {
     var st = state.settings, s = C.summary(state, new Date());
     var body = '<div style="margin-top:12px">' +
-      '<div class="line"><span class="k">الراتب</span><span>' + money(s.income) + '</span></div>' +
-      '<div class="line"><span class="k">الالتزامات الثابتة (شهريا)</span><span>− ' + money(s.fixedTotal) + '</span></div>' +
-      '<div class="line"><span class="k">الادخار</span><span>− ' + money(s.savings) + '</span></div>' +
-      '<div class="line total"><span>المتاح للصرف</span><b>' + money(s.available) + '</b></div>' +
-      (!s.autoBudget ? '<div class="k" style="margin-top:4px">حددت ميزانية بيدك: ' + money(s.budget) + '</div>' : '') +
-      '</div><button class="edit" id="b-edit">' + icon('edit') + 'تعديل الراتب والادخار</button>';
-    var h = header({ title: 'الميزانية', right: eyeBtn(), body: body });
+      T('<div class="line"><span class="k">الراتب</span><span>') + money(s.income) + '</span></div>' +
+      T('<div class="line"><span class="k">الالتزامات الثابتة (شهريا)</span><span>− ') + money(s.fixedTotal) + '</span></div>' +
+      T('<div class="line"><span class="k">الادخار</span><span>− ') + money(s.savings) + '</span></div>' +
+      T('<div class="line total"><span>المتاح للصرف</span><b>') + money(s.available) + '</b></div>' +
+      (!s.autoBudget ? T('<div class="k" style="margin-top:4px">حددت ميزانية بيدك: ') + money(s.budget) + '</div>' : '') +
+      '</div><button class="edit" id="b-edit">' + icon('edit') + T('تعديل الراتب والادخار</button>');
+    var h = header({ title: T('الميزانية'), right: eyeBtn(), body: body });
     h += '<div class="body">';
 
     var items = s.fixedItems;
     var paid = items.filter(function (f) { return f.status === 'paid'; });
     var left = items.filter(function (f) { return f.status === 'due' || f.status === 'late'; }).reduce(function (a, f) { return a + f.amount; }, 0);
-    h += '<div class="sec"><h2>التزامات هذا الشهر</h2><button class="more" id="fx-add">+ إضافة</button></div>';
+    h += T('<div class="sec"><h2>التزامات هذا الشهر</h2><button class="more" id="fx-add">+ إضافة</button></div>');
     if (items.length) {
-      h += '<div class="small muted" style="margin:-4px 4px 8px">دفعت ' + paid.length + ' من ' + items.length + (left > 0 ? ' · بقي ' + money(left) : '') + '</div>';
+      h += T('<div class="small muted" style="margin:-4px 4px 8px">دفعت ') + paid.length + T(' من ') + items.length + (left > 0 ? T(' · بقي ') + money(left) : '') + '</div>';
       var order = { late: 0, due: 1, upcoming: 2, paid: 3 };
       h += items.slice().sort(function (a, b) { return order[a.status] - order[b.status] || new Date(a.due) - new Date(b.due); }).map(fixedItem).join('');
     } else {
-      h += '<div class="empty">الإيجار، والجمعية، والمدرسة، والقرض… تُخصم من راتبك ولا تُحسب من مصروفاتك.<br><button id="fx-add2">إضافة أول التزام</button></div>';
+      h += T('<div class="empty">الإيجار، والجمعية، والمدرسة، والقرض… تُخصم من راتبك ولا تُحسب من مصروفاتك.<br><button id="fx-add2">إضافة أول التزام</button></div>');
     }
 
-    h += '<div class="sec"><h2>حدود الفئات</h2><button class="more" id="b-suggest">اقترح من صرفي</button></div><div class="card">' +
+    h += T('<div class="sec"><h2>حدود الفئات</h2><button class="more" id="b-suggest">اقترح من صرفي</button></div><div class="card">') +
       C.CATEGORIES.filter(function (c) { return c.type === 'debit' && c.id !== 'fixed'; }).map(function (c) {
         var sp = (s.byCategory.find(function (x) { return x.id === c.id; }) || {}).spent || 0;
         var lim = +(st.limits[c.id] || 0), f = lim > 0 ? sp / lim : 0;
         return '<div class="row" style="margin:10px 0"><span style="width:26px;font-size:18px">' + c.icon + '</span><div class="grow"><div class="row between"><span>' + c.name + '</span><span class="small muted">' + money(sp) + '</span></div>' +
           (lim > 0 ? '<div class="bar" style="margin:4px 0 0"><div class="track" style="margin:0"><div class="fill ' + (f > 1 ? 'bad' : f >= 0.8 ? 'warn' : '') + '" style="width:' + Math.min(100, f * 100) + '%"></div></div></div>' : '') +
-          '</div><input class="in n" style="width:92px;padding:8px 10px" inputmode="decimal" data-limit="' + c.id + '" value="' + (lim || '') + '" placeholder="بلا حد"></div>';
-      }).join('') + '<button class="btn" id="b-limits" style="margin-top:6px">حفظ الحدود</button></div>';
+          '</div><input class="in n" style="width:92px;padding:8px 10px" inputmode="decimal" data-limit="' + c.id + '" value="' + (lim || '') + T('" placeholder="بلا حد"></div>');
+      }).join('') + T('<button class="btn" id="b-limits" style="margin-top:6px">حفظ الحدود</button></div>');
 
-    h += '<div class="sec"><h2>أهداف الادخار</h2><button class="more" id="g-add">+ هدف</button></div>';
+    h += T('<div class="sec"><h2>أهداف الادخار</h2><button class="more" id="g-add">+ هدف</button></div>');
     h += state.goals.length ? state.goals.map(function (g) {
       var f = g.target > 0 ? g.saved / g.target : 0;
       return '<div class="card bar" data-goal="' + esc(g.id) + '"><div class="row between"><b>' + esc(g.name) + '</b><span class="small">' + money(g.saved) + ' / ' + money(g.target) + '</span></div>' +
-        '<div class="track"><div class="fill gold" style="width:' + Math.min(100, f * 100) + '%"></div></div><div class="small muted" style="margin-top:4px">' + Math.round(Math.min(1, f) * 100) + '٪' + (g.target > g.saved ? ' · بقي ' + money(g.target - g.saved) : ' · تحقق') + '</div></div>';
-    }).join('') : '<div class="empty">أضف هدفا مثل «سفر» أو «طوارئ» وحدّث ما ادخرته بيدك.</div>';
+        '<div class="track"><div class="fill gold" style="width:' + Math.min(100, f * 100) + '%"></div></div><div class="small muted" style="margin-top:4px">' + Math.round(Math.min(1, f) * 100) + T('٪') + (g.target > g.saved ? T(' · بقي ') + money(g.target - g.saved) : T(' · تحقق')) + '</div></div>';
+    }).join('') : T('<div class="empty">أضف هدفا مثل «سفر» أو «طوارئ» وحدّث ما ادخرته بيدك.</div>');
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ شرح أتمتة الاختصارات بالصور
+  // رسوم مبسطة لشاشات تطبيق «الاختصارات»، وعلى كل شاشة إطار وإصبع يبين أين تضغط.
+  function tl(ar, en_) { return en() ? en_ : ar; }
+  var GUIDE = [
+    { t: ['افتح تطبيق «الاختصارات» واضغط «الأتمتة» في الأسفل.', 'Open the Shortcuts app and tap Automation at the bottom.'],
+      title: ['الاختصارات', 'Shortcuts'], tabs: [['الاختصارات', 'Shortcuts'], ['الأتمتة', 'Automation'], ['المعرض', 'Gallery']], tabHl: 1,
+      rows: [[['اختصاراتي', 'My shortcuts']]] },
+    { t: ['اضغط + في الأعلى، أو «أتمتة جديدة».', 'Tap + at the top, or New Automation.'],
+      title: ['الأتمتة', 'Automation'], plus: true, rows: [[['أتمتة جديدة', 'New Automation'], 0, 1]] },
+    { t: ['انزل في القائمة واختر «الرسالة».', 'Scroll down and choose Message.'],
+      title: ['أتمتة جديدة', 'New Automation'], rows: [[['الوقت من اليوم', 'Time of Day']], [['المنبه', 'Alarm']], [['البريد', 'Email']], [['الرسالة', 'Message'], 1], [['Wi‑Fi', 'Wi‑Fi']]] },
+    { t: ['اضغط «الرسالة تحتوي على» واكتب OMR. لا تختر «المرسل»، لأنه يتطلب أن يكون البنك في جهات الاتصال.', 'Tap Message Contains and type OMR. Skip Sender: it needs the bank saved in your contacts.'],
+      title: ['الرسالة', 'Message'], rows: [[['المرسل', 'Sender'], 0, 0, ['اختيار', 'Choose']], [['الرسالة تحتوي على', 'Message Contains'], 1, 0, ['OMR', 'OMR']]] },
+    { t: ['اختر «التشغيل فورا»، وأطفئ «الإشعار عند التشغيل»، ثم اضغط «التالي».', 'Choose Run Immediately, turn off Notify When Run, then tap Next.'],
+      title: ['الرسالة', 'Message'], next: ['التالي', 'Next'],
+      rows: [[['التشغيل بعد التأكيد', 'Run After Confirmation'], 0, 0, 'radio'], [['التشغيل فورا', 'Run Immediately'], 1, 0, 'radio-on'], [['الإشعار عند التشغيل', 'Notify When Run'], 0, 0, 'toggle-off']] },
+    { t: ['اختر «أتمتة جديدة فارغة».', 'Choose New Blank Automation.'],
+      title: ['عند وصول رسالة', 'When I get a message'], rows: [[['أتمتة جديدة فارغة', 'New Blank Automation'], 1], [['اقتراحات', 'Suggestions'], 0, 0, 0, 1]] },
+    { t: ['اضغط «إضافة إجراء»، وابحث عن «ميزانيتي»، واختر «إضافة رسالة بنك».', 'Tap Add Action, search for Mezania, and choose Add Bank Message.'],
+      title: ['', ''], search: ['ميزانيتي', 'Mezania'], rows: [[['إضافة رسالة بنك', 'Add Bank Message'], 1, 0, 0, 0, 'app']] },
+    { t: ['اضغط كلمة «الرسالة» الزرقاء في الإجراء، واختر «إدخال الاختصار».', 'Tap the blue word Message in the action and choose Shortcut Input.'],
+      title: ['', ''], action: [['أضف ', 'Add '], ['الرسالة', 'Message'], [' إلى ميزانيتي', ' to Mezania']], menu: [['إدخال الاختصار', 'Shortcut Input']] },
+    { t: ['اضغط «إدخال الاختصار» مرة ثانية واختر «المحتوى»، ثم اضغط «تم». انتهيت.', 'Tap Shortcut Input again, choose Content, then tap Done. That\'s it.'],
+      title: ['', ''], done: ['تم', 'Done'], action: [['أضف ', 'Add '], ['المحتوى', 'Content'], [' إلى ميزانيتي', ' to Mezania']], menu: [['المحتوى', 'Content'], ['المرسل', 'Sender']] }
+  ];
+
+  function guideScreen(g) {
+    var W = 200, H = 260, rtl = !en(), L = function (p) { return tl(p[0], p[1]); };
+    var X = function (x) { return rtl ? W - x : x; }, A = rtl ? 'end' : 'start', B = rtl ? 'start' : 'end';
+    var out = '<svg class="gshot" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
+      '<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" rx="22" fill="var(--g-bg)" stroke="var(--g-frame)" stroke-width="2"/>' +
+      '<rect x="74" y="8" width="52" height="12" rx="6" fill="var(--g-frame)"/>';
+    var hl = null;
+    if (g.plus) { out += '<text x="' + X(178) + '" y="44" font-size="20" fill="#0a84ff" text-anchor="middle">+</text>'; hl = { x: rtl ? 8 : W - 40, y: 26, w: 32, h: 26 }; }
+    if (g.next) { out += '<text x="' + X(180) + '" y="42" font-size="11" fill="#0a84ff" text-anchor="' + B + '">' + esc(L(g.next)) + '</text>'; }
+    if (g.done) { out += '<text x="' + X(180) + '" y="42" font-size="11" fill="#0a84ff" font-weight="600" text-anchor="' + B + '">' + esc(L(g.done)) + '</text>'; hl = { x: rtl ? 8 : W - 52, y: 28, w: 44, h: 22 }; }
+    if (L(g.title)) out += '<text x="' + X(16) + '" y="' + (g.plus || g.next || g.done ? 72 : 52) + '" font-size="17" font-weight="700" fill="var(--ink)" text-anchor="' + A + '">' + esc(L(g.title)) + '</text>';
+    var y = g.plus || g.next ? 88 : 68;
+    if (g.search) {
+      out += '<rect x="12" y="' + (y - 14) + '" width="176" height="24" rx="8" fill="var(--g-row)"/><text x="' + X(24) + '" y="' + (y + 2) + '" font-size="11" fill="var(--ink)" text-anchor="' + A + '">🔍 ' + esc(L(g.search)) + '</text>';
+      y += 26;
+    }
+    (g.rows || []).forEach(function (r) {
+      var h = 30;
+      out += '<rect x="12" y="' + y + '" width="176" height="' + h + '" rx="8" fill="var(--g-row)"/>';
+      var tx = r[5] === 'app' ? 44 : r[3] === 'radio' || r[3] === 'radio-on' ? 36 : 22;
+      if (r[5] === 'app') out += '<rect x="' + (rtl ? W - 40 : 20) + '" y="' + (y + 6) + '" width="18" height="18" rx="5" fill="#185fa5"/><circle cx="' + X(29) + '" cy="' + (y + 15) + '" r="5" fill="none" stroke="#fff" stroke-width="2"/>';
+      if (r[3] === 'radio' || r[3] === 'radio-on') out += '<circle cx="' + X(24) + '" cy="' + (y + 15) + '" r="6" fill="' + (r[3] === 'radio-on' ? '#0a84ff' : 'none') + '" stroke="' + (r[3] === 'radio-on' ? '#0a84ff' : 'var(--muted)') + '" stroke-width="1.5"/>' + (r[3] === 'radio-on' ? '<path d="M' + (X(24) - 3) + ' ' + (y + 15) + 'l2 2 4-4" stroke="#fff" stroke-width="1.6" fill="none"/>' : '');
+      out += '<text x="' + X(tx) + '" y="' + (y + 19) + '" font-size="11" fill="' + (r[2] ? '#0a84ff' : 'var(--ink)') + '" text-anchor="' + A + '"' + (r[4] ? ' opacity=".45"' : '') + '>' + esc(L(r[0])) + '</text>';
+      if (Array.isArray(r[3])) out += '<text x="' + X(178) + '" y="' + (y + 19) + '" font-size="11" fill="var(--muted)" text-anchor="' + B + '">' + esc(L(r[3])) + '</text>';
+      if (r[3] === 'toggle-off') out += '<rect x="' + (rtl ? 18 : W - 50) + '" y="' + (y + 7) + '" width="32" height="16" rx="8" fill="var(--g-frame)"/><circle cx="' + (rtl ? 42 : W - 42) + '" cy="' + (y + 15) + '" r="6" fill="#fff"/>';
+      if (r[1]) hl = { x: 10, y: y - 2, w: 180, h: h + 4 };
+      y += h + 8;
+    });
+    if (g.action) {
+      out += '<rect x="12" y="' + y + '" width="176" height="40" rx="10" fill="var(--g-row)"/>';
+      var a = g.action, tok = L(a[1]);
+      out += '<text x="' + X(22) + '" y="' + (y + 24) + '" font-size="11" fill="var(--ink)" text-anchor="' + A + '">' + esc(L(a[0])) + '<tspan fill="#0a84ff" font-weight="700">' + esc(tok) + '</tspan>' + esc(L(a[2])) + '</text>';
+      hl = { x: 10, y: y - 2, w: 180, h: 44 };
+      y += 50;
+      if (g.menu) {
+        out += '<rect x="40" y="' + y + '" width="148" height="' + (g.menu.length * 26 + 8) + '" rx="10" fill="var(--card)" stroke="var(--g-frame)"/>';
+        g.menu.forEach(function (m, k) {
+          out += '<text x="' + X(52) + '" y="' + (y + 21 + k * 26) + '" font-size="11" fill="' + (k === 0 ? '#0a84ff' : 'var(--ink)') + '" font-weight="' + (k === 0 ? 700 : 400) + '" text-anchor="' + A + '">' + esc(L(m)) + '</text>';
+        });
+        hl = { x: 38, y: y + 2, w: 152, h: 28 };
+      }
+    }
+    if (g.tabs) {
+      out += '<line x1="2" y1="' + (H - 44) + '" x2="' + (W - 2) + '" y2="' + (H - 44) + '" stroke="var(--g-frame)"/>';
+      g.tabs.forEach(function (tb, k) {
+        var cx = rtl ? W - (40 + k * 60) : 40 + k * 60;
+        out += '<circle cx="' + cx + '" cy="' + (H - 30) + '" r="6" fill="' + (k === g.tabHl ? '#0a84ff' : 'var(--muted)') + '" opacity="' + (k === g.tabHl ? 1 : .5) + '"/>' +
+          '<text x="' + cx + '" y="' + (H - 12) + '" font-size="9.5" text-anchor="middle" fill="' + (k === g.tabHl ? '#0a84ff' : 'var(--muted)') + '">' + esc(L(tb)) + '</text>';
+        if (k === g.tabHl) hl = { x: cx - 30, y: H - 42, w: 60, h: 38 };
+      });
+    }
+    if (hl) {
+      out += '<rect class="ghl" x="' + hl.x + '" y="' + hl.y + '" width="' + hl.w + '" height="' + hl.h + '" rx="10" fill="none" stroke="#ff9f0a" stroke-width="2.5"/>';
+      var fx = hl.x + hl.w * (rtl ? 0.3 : 0.7), fy = hl.y + hl.h * 0.7;
+      out += '<g class="gtap"><circle cx="' + fx + '" cy="' + fy + '" r="11" fill="#ff9f0a" opacity=".35"/><circle cx="' + fx + '" cy="' + fy + '" r="5" fill="#ff9f0a"/></g>';
+    }
+    return out + '</svg>';
+  }
+
+  function shortcutGuide() {
+    return '<div class="guide" id="guide">' + GUIDE.map(function (g, i) {
+      return '<div class="gstep"><div class="gnum">' + (i + 1) + ' / ' + GUIDE.length + '</div>' + guideScreen(g) + '<p>' + esc(tl(g.t[0], g.t[1])) + '</p></div>';
+    }).join('') + '</div><p class="small muted" style="margin:6px 0 10px">' + esc(tl('اسحب لترى الخطوة التالية. الرسوم توضيحية وقد يختلف شكل الشاشات قليلا حسب نسخة iOS.', 'Swipe for the next step. Drawings are illustrative; screens may look slightly different on your iOS version.')) + '</p>';
+  }
+
+  function viewShortcut() {
+    var h = header({ title: T('إعداد الاختصار'), short: true, left: T('<button class="ib" data-go="settings" aria-label="رجوع">') + icon('back') + '</button>' });
+    h += '<div class="body" style="margin-top:14px">';
+    h += T('<div class="card"><b>رسائل البنك تلقائيا</b><p class="small muted">الآيفون لا يسمح للتطبيقات بقراءة الرسائل، فنستعمل أتمتة في تطبيق «الاختصارات» تمرر رسالة البنك إلى ميزانيتي عند وصولها. تضبطها مرة واحدة فقط:</p>') +
+      shortcutGuide() +
+      T('<button class="btn ghost" id="s-shortcuts">فتح الاختصارات</button><button class="btn ghost" id="s-paste">تجربة: الصق رسالة بنك</button></div>');
     return h + '</div>';
   }
 
   // ------------------------------------------------------------ الإعدادات
   function viewSettings() {
     var st = state.settings, n = st.notify;
-    var h = header({ title: 'الإعدادات', short: true, left: backBtn() });
+    var h = header({ title: T('الإعدادات'), short: true, left: backBtn() });
     h += '<div class="body" style="margin-top:14px">';
     var nFixed = st.fixed.length;
     h += '<div class="card list">' +
-      '<button class="lrow" id="b-edit"><span class="li">💼</span><span class="grow">الراتب ويوم نزوله</span><span class="muted small">' + money(st.income) + ' · يوم ' + st.salaryDay + '</span>' + icon('chev') + '</button>' +
-      '<button class="lrow" data-go="budget"><span class="li">📌</span><span class="grow">الالتزامات الثابتة</span><span class="muted small">' + (nFixed ? nFixed + ' التزام' : 'لا يوجد') + '</span>' + icon('chev') + '</button>' +
-      '<label class="lrow"><span class="li">👁️</span><span class="grow">إخفاء المبالغ</span><span class="switch"><input type="checkbox" id="s-hide"' + (st.hideAmounts ? ' checked' : '') + '><i></i></span></label></div>';
-    h += '<div class="card"><b>رسائل البنك تلقائيا</b><p class="small muted">الآيفون لا يسمح للتطبيقات بقراءة الرسائل، فنستعمل أتمتة في تطبيق «الاختصارات» تمرر رسالة البنك إلى ميزانيتي عند وصولها. اضبطها مرة لكل بنك:</p>' +
-      '<ol class="steps"><li>افتح «الاختصارات»، ثم «الأتمتة»، ثم <b>+</b>.</li><li>اختر <b>الرسالة</b>، ثم «المرسل» واختر اسم البنك.</li><li>اختر <b>التشغيل فورا</b>، وأطفئ «الإشعار عند التشغيل».</li><li>اختر «أتمتة جديدة فارغة»، وأضف إجراء <b>«إضافة رسالة بنك»</b> من ميزانيتي.</li><li>اضغط «الرسالة» في الإجراء، واختر <b>«محتوى»</b> من «إدخال الاختصار».</li></ol>' +
-      '<button class="btn ghost" id="s-shortcuts">فتح الاختصارات</button><button class="btn ghost" id="s-paste">تجربة: الصق رسالة بنك</button></div>';
-    h += '<div class="card"><b style="display:block;margin-bottom:8px">العملة</b><select class="in" id="s-cur">' + Object.keys(C.CURRENCIES).map(function (k) {
-      return '<option value="' + k + '"' + (k === st.currency ? ' selected' : '') + '>' + C.CURRENCIES[k].name + ' (' + C.CURRENCIES[k].short + ')</option>';
-    }).join('') + '</select><p class="small muted" style="margin-bottom:0">تُحوَّل الحركات بالعملات الأخرى إلى عملتك بأسعار ثابتة تقريبية.</p></div>';
-    var tg = [['txn', 'خصم أو إيداع', 'عند وصول رسالة البنك'], ['thresholds', 'بلوغ 80٪ و100٪', 'للميزانية ولكل فئة'], ['morning', 'حد اليوم', '9 صباحا'], ['insight', 'مقترح أو حالة اليوم', '4 عصرا'], ['evening', 'ملخص اليوم', '9 مساء'], ['weekly', 'ملخص الأسبوع', 'السبت 8 مساء'], ['recurring', 'الالتزامات والدفعات المتكررة', 'قبلها بيومين']];
-    h += '<div class="card"><b>التنبيهات</b>' + tg.map(function (t) {
+      T('<label class="lrow"><span class="li">🌐</span><span class="grow">اللغة</span>') + langSelect('s-lang').replace('class="in"', 'class="in mini"') + '</label>' +
+      T('<button class="lrow" id="b-edit"><span class="li">💼</span><span class="grow">الراتب ويوم نزوله</span><span class="muted small">') + money(st.income) + T(' · يوم ') + st.salaryDay + '</span>' + icon('chev') + '</button>' +
+      T('<button class="lrow" data-go="budget"><span class="li">📌</span><span class="grow">الالتزامات الثابتة</span><span class="muted small">') + (nFixed ? nFixed + T(' التزام') : T('لا يوجد')) + '</span>' + icon('chev') + '</button>' +
+      T('<label class="lrow"><span class="li">👁️</span><span class="grow">إخفاء المبالغ</span><span class="switch"><input type="checkbox" id="s-hide"') + (st.hideAmounts ? ' checked' : '') + '><i></i></span></label></div>';
+    h += '<div class="card list">' + T('<button class="lrow" data-go="shortcut"><span class="li">✉️</span><span class="grow">إعداد الاختصار لرسائل البنك</span>') + icon('chev') + '</button></div>';
+    h += T('<div class="card"><b style="display:block;margin-bottom:8px">العملة</b><select class="in" id="s-cur">') + Object.keys(C.CURRENCIES).map(function (k) {
+      return '<option value="' + k + '"' + (k === st.currency ? ' selected' : '') + '>' + C.curName(k) + ' (' + C.curShort(k) + ')</option>';
+    }).join('') + T('</select><p class="small muted" style="margin-bottom:0">تُحوَّل الحركات بالعملات الأخرى إلى عملتك بأسعار ثابتة تقريبية.</p></div>');
+    var tg = [['txn', T('خصم أو إيداع'), T('عند وصول رسالة البنك')], ['thresholds', T('بلوغ 80٪ و100٪'), T('للميزانية ولكل فئة')], ['morning', T('حد اليوم'), T('9 صباحا')], ['insight', T('مقترح أو حالة اليوم'), T('4 عصرا')], ['evening', T('ملخص اليوم'), T('9 مساء')], ['weekly', T('ملخص الأسبوع'), T('السبت 8 مساء')], ['recurring', T('الالتزامات والدفعات المتكررة'), T('قبلها بيومين')]];
+    h += T('<div class="card"><b>التنبيهات</b>') + tg.map(function (t) {
       return '<label class="toggle"><div><div>' + t[1] + '</div><div class="small muted">' + t[2] + '</div></div><span class="switch"><input type="checkbox" data-n="' + t[0] + '"' + (n[t[0]] ? ' checked' : '') + '><i></i></span></label>';
-    }).join('') + '<p class="small muted" style="margin-bottom:0">التنبيهات المجدولة تُحسب من بياناتك كلما فتحت التطبيق أو وصلت رسالة بنك.</p></div>';
-    h += '<div class="card"><b>النسخة الاحتياطية</b><p class="small muted">ملف JSON غير مشفر، فاحفظه في مكان آمن. حذف التطبيق يحذف بياناته.</p>' +
-      '<button class="btn ghost" id="s-export">حفظ نسخة احتياطية</button><button class="btn ghost" id="s-import">استعادة نسخة</button><button class="btn danger" id="s-wipe">حذف كل البيانات</button></div>';
-    h += '<p class="small muted" style="text-align:center">ميزانيتي للآيفون · الإصدار <span class="num">' + esc(window.APP_VERSION || '1.0.0') + '</span><br>بياناتك على هاتفك فقط، والتطبيق لا يتصل بالإنترنت.</p>';
+    }).join('') + T('<p class="small muted" style="margin-bottom:0">التنبيهات المجدولة تُحسب من بياناتك كلما فتحت التطبيق أو وصلت رسالة بنك.</p></div>');
+    h += T('<div class="card"><b>النسخة الاحتياطية</b><p class="small muted">ملف JSON غير مشفر، فاحفظه في مكان آمن. حذف التطبيق يحذف بياناته.</p>') +
+      T('<button class="btn ghost" id="s-export">حفظ نسخة احتياطية</button><button class="btn ghost" id="s-import">استعادة نسخة</button><button class="btn danger" id="s-wipe">حذف كل البيانات</button></div>');
+    h += T('<p class="small muted" style="text-align:center">ميزانيتي للآيفون · الإصدار <span class="num">') + esc(window.APP_VERSION || '1.0.0') + T('</span><br>بياناتك على هاتفك فقط، والتطبيق لا يتصل بالإنترنت.</p>');
     return h + '</div>';
   }
 
   // ------------------------------------------------------------ الأوراق: إضافة وتعديل
   function openSheet(html) {
-    $('#sheetCard').innerHTML = '<div class="grab"></div><button class="x" data-close>إغلاق</button>' + html;
+    $('#sheetCard').innerHTML = T('<div class="grab"></div><button class="x" data-close>إغلاق</button>') + html;
     $('#sheet').hidden = false;
   }
   function closeSheet() { $('#sheet').hidden = true; $('#sheetCard').innerHTML = ''; }
 
   function openAdd(mode, prefill) {
     mode = mode || 'manual';
-    var h = '<h2>إضافة حركة</h2><div class="seg" id="addMode">' +
-      [['manual', 'يدوي'], ['receipt', 'فاتورة'], ['sms', 'رسالة بنك']].map(function (o) { return '<button data-m="' + o[0] + '" class="' + (mode === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var h = T('<h2>إضافة حركة</h2><div class="seg" id="addMode">') +
+      [['manual', T('يدوي')], ['receipt', T('فاتورة')], ['sms', T('رسالة بنك')]].map(function (o) { return '<button data-m="' + o[0] + '" class="' + (mode === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
     if (mode === 'receipt' && !prefill) {
-      h += '<div class="tiles"><button data-scan="scanLive"><span class="e">📷</span>الكاميرا</button><button data-scan="pickPhoto"><span class="e">🖼️</span>صورة</button><button data-scan="pickPDF"><span class="e">📄</span>PDF</button></div>' +
-        '<p class="small muted">تعتمد الكاميرا الإجمالي بعد ثباته في ثلاث قراءات متتالية. تراجع البيانات قبل الحفظ، ولا تُحفظ الصورة.</p>';
+      h += T('<div class="tiles"><button data-scan="scanLive"><span class="e">📷</span>الكاميرا</button><button data-scan="pickPhoto"><span class="e">🖼️</span>صورة</button><button data-scan="pickPDF"><span class="e">📄</span>PDF</button></div>') +
+        T('<p class="small muted">تعتمد الكاميرا الإجمالي بعد ثباته في ثلاث قراءات متتالية. تراجع البيانات قبل الحفظ، ولا تُحفظ الصورة.</p>');
     } else if (mode === 'sms') {
-      h += field('نص رسالة البنك', '<textarea class="in" id="smsText" placeholder="الصق الرسالة هنا"></textarea>') + '<button class="btn" id="smsAdd">إضافة</button>';
+      h += field(T('نص رسالة البنك'), T('<textarea class="in" id="smsText" placeholder="الصق الرسالة هنا"></textarea>')) + T('<button class="btn" id="smsAdd">إضافة</button>');
     } else {
       h += '<div id="txf">' + txForm(prefill || { type: 'debit', date: new Date().toISOString() }, false, mode === 'receipt' ? 'receipt' : 'manual') + '</div>';
     }
@@ -445,18 +559,18 @@
     var type = t.type || 'debit';
     var cats = C.CATEGORIES.filter(function (c) { return c.type === type; });
     var chosen = t.category || (t.merchant ? C.guessCategory(t.merchant, type) : cats[0].id);
-    var h = '<div class="seg" id="txType">' + [['debit', 'مصروف'], ['credit', 'دخل']].map(function (o) { return '<button data-t="' + o[0] + '" class="' + (type === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var h = '<div class="seg" id="txType">' + [['debit', T('مصروف')], ['credit', T('دخل')]].map(function (o) { return '<button data-t="' + o[0] + '" class="' + (type === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
     h += '<div class="row" style="margin-bottom:12px"><input class="in big-in n grow" id="f-amount" inputmode="decimal" placeholder="0.000" value="' + (t.amount || '') + '" style="text-align:center">' +
-      '<select class="in" id="f-cur" style="width:92px">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === (t.currency || cur()) ? ' selected' : '') + '>' + C.CURRENCIES[k].short + '</option>'; }).join('') + '</select></div>';
+      '<select class="in" id="f-cur" style="width:92px">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === (t.currency || cur()) ? ' selected' : '') + '>' + C.curShort(k) + '</option>'; }).join('') + '</select></div>';
     h += '<div class="cats" id="f-cats">' + cats.map(function (c) { return '<button data-c="' + c.id + '" class="' + (c.id === chosen ? 'on' : '') + '"><span class="e">' + c.icon + '</span>' + c.name + '</button>'; }).join('') + '</div>';
     var sub = t.sub !== undefined ? t.sub : C.guessSub(chosen, t.merchant);
     h += '<div id="f-subs">' + subPicker(chosen, sub) + '</div>';
     h += '<div id="f-fixed"' + (chosen === 'fixed' ? '' : ' hidden') + '>' + fixedPicker(t.fixedId) + '</div>';
-    h += field('المتجر أو الجهة', '<input class="in" id="f-merchant" value="' + esc(t.merchant || '') + '" placeholder="لولو">');
-    h += field('التاريخ', '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
-    h += field('ملاحظة', '<input class="in" id="f-note" value="' + esc(t.note || '') + '">');
-    h += '<button class="btn" id="f-save" data-id="' + esc(editing ? t.id : '') + '" data-src="' + esc(source || 'manual') + '">' + (editing ? 'حفظ التعديل' : 'حفظ') + '</button>';
-    if (editing) h += '<button class="btn danger" id="f-del" data-id="' + esc(t.id) + '">حذف الحركة</button>';
+    h += field(T('المتجر أو الجهة'), '<input class="in" id="f-merchant" value="' + esc(t.merchant || '') + T('" placeholder="لولو">'));
+    h += field(T('التاريخ'), '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
+    h += field(T('ملاحظة'), '<input class="in" id="f-note" value="' + esc(t.note || '') + '">');
+    h += '<button class="btn" id="f-save" data-id="' + esc(editing ? t.id : '') + '" data-src="' + esc(source || 'manual') + '">' + (editing ? T('حفظ التعديل') : T('حفظ')) + '</button>';
+    if (editing) h += '<button class="btn danger" id="f-del" data-id="' + esc(t.id) + T('">حذف الحركة</button>');
     return h;
   }
 
@@ -468,9 +582,9 @@
 
   function fixedPicker(selected) {
     var list = state.settings.fixed;
-    var h = '<div class="hint">الالتزام الثابت لا يُحسب من مصروفاتك ولا من حد اليوم، لأنه مخصوم من راتبك مسبقا.</div>';
-    if (!list.length) return h + '<div class="hint" style="background:var(--bad-soft);color:var(--bad)">لا التزامات بعد. أضفها من صفحة الميزانية لتربط الدفعة بها.</div>';
-    return h + field('أي التزام؟', '<select class="in" id="f-fixedId"><option value="">بدون تحديد</option>' + list.map(function (f) {
+    var h = T('<div class="hint">الالتزام الثابت لا يُحسب من مصروفاتك ولا من حد اليوم، لأنه مخصوم من راتبك مسبقا.</div>');
+    if (!list.length) return h + T('<div class="hint" style="background:var(--bad-soft);color:var(--bad)">لا التزامات بعد. أضفها من صفحة الميزانية لتربط الدفعة بها.</div>');
+    return h + field(T('أي التزام؟'), T('<select class="in" id="f-fixedId"><option value="">بدون تحديد</option>') + list.map(function (f) {
       return '<option value="' + esc(f.id) + '"' + (f.id === selected ? ' selected' : '') + '>' + esc(f.name) + ' · ' + esc(plain(f.amount)) + '</option>';
     }).join('') + '</select>');
   }
@@ -495,51 +609,52 @@
   function openEdit(id) {
     var t = state.txns.find(function (x) { return x.id === id; });
     if (!t) return;
-    var extra = t.source === 'sms' ? '<p class="small muted" style="margin-top:-6px">من رسالة بنك' + (t.account ? ' · حساب …' + esc(t.account) : '') + (t.balance != null ? ' · الرصيد بعدها ' + money(t.balance, t.currency) : '') + '</p>' : '';
-    openSheet('<h2>تعديل الحركة</h2>' + extra + '<div id="txf">' + txForm(t, true) + '</div>');
+    var extra = t.source === 'sms' ? T('<p class="small muted" style="margin-top:-6px">من رسالة بنك') + (t.account ? T(' · حساب …') + esc(t.account) : '') + (t.balance != null ? T(' · الرصيد بعدها ') + money(t.balance, t.currency) : '') + '</p>' : '';
+    openSheet(T('<h2>تعديل الحركة</h2>') + extra + '<div id="txf">' + txForm(t, true) + '</div>');
   }
 
   function openFixed(id) {
     var f = state.settings.fixed.find(function (x) { return x.id === id; }) || { name: '', amount: '', every: 1, day: null, dueMonth: null, match: '' };
     var every = +f.every || 1;
-    openSheet('<h2>' + (id ? 'تعديل الالتزام' : 'التزام ثابت جديد') + '</h2>' +
-      field('الاسم', '<input class="in" id="x-name" value="' + esc(f.name) + '" placeholder="الإيجار، الجمعية، المدرسة">') +
-      '<div class="grid2">' + field('المبلغ', numInput('x-amount', f.amount, '0.000')) +
-      field('يتكرر', '<select class="in" id="x-every">' + Object.keys(C.EVERY).map(function (k) { return '<option value="' + k + '"' + (+k === every ? ' selected' : '') + '>' + C.EVERY[k] + '</option>'; }).join('') + '</select>') + '</div>' +
-      '<div class="grid2">' + field('يوم الدفع', '<select class="in" id="x-day"><option value="">غير محدد</option>' + range(1, 31).map(function (d) { return '<option' + (d === +f.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') +
-      '<div id="x-month-wrap"' + (every > 1 ? '' : ' hidden') + '>' + field('شهر إحدى الدفعات', '<select class="in" id="x-month">' + range(1, 12).map(function (m) { return '<option value="' + m + '"' + (m === (+f.dueMonth || new Date().getMonth() + 1) ? ' selected' : '') + '>' + C.AR_MONTHS[m - 1] + '</option>'; }).join('') + '</select>') + '</div></div>' +
-      field('كلمة في رسالة البنك (اختياري)', '<input class="in" id="x-match" value="' + esc(f.match) + '" placeholder="اسم المؤجر أو المدرسة كما يظهر في الرسالة">') +
-      '<div class="hint">يتعرف التطبيق على خصم هذا الالتزام من رسالة البنك بهذه الكلمة، أو بالمبلغ نفسه قرب يوم الدفع، فلا يحسبه من مصروفاتك.</div>' +
-      '<button class="btn" id="x-save" data-id="' + esc(id || '') + '">حفظ</button>' +
-      (id ? '<button class="btn ghost" id="x-pay" data-id="' + esc(id) + '">سجّل دفعة</button><button class="btn danger" id="x-del" data-id="' + esc(id) + '">حذف الالتزام</button>' : ''));
+    openSheet('<h2>' + (id ? T('تعديل الالتزام') : T('التزام ثابت جديد')) + '</h2>' +
+      field(T('الاسم'), '<input class="in" id="x-name" value="' + esc(f.name) + T('" placeholder="الإيجار، الجمعية، المدرسة">')) +
+      '<div class="grid2">' + field(T('المبلغ'), numInput('x-amount', f.amount, '0.000')) +
+      field(T('يتكرر'), '<select class="in" id="x-every">' + Object.keys(C.EVERY).map(function (k) { return '<option value="' + k + '"' + (+k === every ? ' selected' : '') + '>' + C.EVERY[k] + '</option>'; }).join('') + '</select>') + '</div>' +
+      '<div class="grid2">' + field(T('يوم الدفع'), T('<select class="in" id="x-day"><option value="">غير محدد</option>') + range(1, 31).map(function (d) { return '<option' + (d === +f.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') +
+      '<div id="x-month-wrap"' + (every > 1 ? '' : ' hidden') + '>' + field(T('شهر إحدى الدفعات'), '<select class="in" id="x-month">' + range(1, 12).map(function (m) { return '<option value="' + m + '"' + (m === (+f.dueMonth || new Date().getMonth() + 1) ? ' selected' : '') + '>' + C.months()[m - 1] + '</option>'; }).join('') + '</select>') + '</div></div>' +
+      field(T('كلمة في رسالة البنك (اختياري)'), '<input class="in" id="x-match" value="' + esc(f.match) + T('" placeholder="اسم المؤجر أو المدرسة كما يظهر في الرسالة">')) +
+      T('<div class="hint">يتعرف التطبيق على خصم هذا الالتزام من رسالة البنك بهذه الكلمة، أو بالمبلغ نفسه قرب يوم الدفع، فلا يحسبه من مصروفاتك.</div>') +
+      '<button class="btn" id="x-save" data-id="' + esc(id || '') + T('">حفظ</button>') +
+      (id ? '<button class="btn ghost" id="x-pay" data-id="' + esc(id) + T('">سجّل دفعة</button><button class="btn danger" id="x-del" data-id="') + esc(id) + T('">حذف الالتزام</button>') : ''));
   }
 
   function openGoal(id) {
     var g = state.goals.find(function (x) { return x.id === id; }) || { name: '', target: '', saved: 0 };
-    openSheet('<h2>' + (id ? 'تحديث الهدف' : 'هدف جديد') + '</h2>' +
-      field('الاسم', '<input class="in" id="g-name" value="' + esc(g.name) + '" placeholder="سفر، طوارئ، سيارة">') +
-      '<div class="grid2">' + field('المبلغ المستهدف', numInput('g-target', g.target)) + field('ادخرت حتى الآن', numInput('g-saved', g.saved)) + '</div>' +
-      '<button class="btn" id="g-save" data-id="' + esc(id || '') + '">حفظ</button>' + (id ? '<button class="btn danger" id="g-del" data-id="' + esc(id) + '">حذف الهدف</button>' : ''));
+    openSheet('<h2>' + (id ? T('تحديث الهدف') : T('هدف جديد')) + '</h2>' +
+      field(T('الاسم'), '<input class="in" id="g-name" value="' + esc(g.name) + T('" placeholder="سفر، طوارئ، سيارة">')) +
+      '<div class="grid2">' + field(T('المبلغ المستهدف'), numInput('g-target', g.target)) + field(T('ادخرت حتى الآن'), numInput('g-saved', g.saved)) + '</div>' +
+      '<button class="btn" id="g-save" data-id="' + esc(id || '') + T('">حفظ</button>') + (id ? '<button class="btn danger" id="g-del" data-id="' + esc(id) + T('">حذف الهدف</button>') : ''));
   }
 
   function openBudgetEdit() {
     var st = state.settings;
-    openSheet('<h2>الراتب والادخار</h2>' +
-      '<div class="grid2">' + field('الراتب الشهري', numInput('b-income', st.income, '800')) +
-      field('يوم نزول الراتب', '<select class="in" id="b-day">' + range(1, 31).map(function (d) { return '<option' + (d === st.salaryDay ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
-      field('الادخار الشهري', numInput('b-savings', st.savings, '0')) +
-      field('ميزانية الصرف (اختياري)', numInput('b-budget', st.budget, 'تُحسب تلقائيا')) +
-      '<div class="hint">اترك الميزانية فارغة لتُحسب تلقائيا: الراتب − الالتزامات الثابتة − الادخار.</div>' +
-      '<button class="btn" id="b-save">حفظ</button>');
+    openSheet(T('<h2>الراتب والادخار</h2>') +
+      '<div class="grid2">' + field(T('الراتب الشهري'), numInput('b-income', st.income, '800')) +
+      field(T('يوم نزول الراتب'), '<select class="in" id="b-day">' + range(1, 31).map(function (d) { return '<option' + (d === st.salaryDay ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
+      field(T('الادخار الشهري'), numInput('b-savings', st.savings, '0')) +
+      field(T('ميزانية الصرف (اختياري)'), numInput('b-budget', st.budget, T('تُحسب تلقائيا'))) +
+      T('<div class="hint">اترك الميزانية فارغة لتُحسب تلقائيا: الراتب − الالتزامات الثابتة − الادخار.</div>') +
+      T('<button class="btn" id="b-save">حفظ</button>'));
   }
 
   function onboarding() {
-    openSheet('<h2>أهلا بك في ميزانيتي</h2><p class="muted small" style="margin-top:-6px">ثلاث معلومات ليبدأ الحساب، وتستطيع تغييرها لاحقا.</p>' +
-      field('العملة', '<select class="in" id="o-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === 'OMR' ? ' selected' : '') + '>' + C.CURRENCIES[k].name + '</option>'; }).join('') + '</select>') +
-      '<div class="grid2">' + field('الراتب الشهري', numInput('o-income', '', '800')) +
-      field('يوم نزول الراتب', '<select class="in" id="o-day">' + range(1, 31).map(function (d) { return '<option>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
-      '<div class="hint">بعدها أضف التزاماتك الثابتة (الإيجار، الجمعية، المدرسة) من صفحة الميزانية، ليُحسب المتاح للصرف.</div>' +
-      '<button class="btn" id="o-go">ابدأ</button>');
+    openSheet(T('<h2>أهلا بك في ميزانيتي</h2><p class="muted small" style="margin-top:-6px">ثلاث معلومات ليبدأ الحساب، وتستطيع تغييرها لاحقا.</p>') +
+      field('Language · اللغة', langSelect('o-lang')) +
+      field(T('العملة'), '<select class="in" id="o-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === 'OMR' ? ' selected' : '') + '>' + C.curName(k) + '</option>'; }).join('') + '</select>') +
+      '<div class="grid2">' + field(T('الراتب الشهري'), numInput('o-income', '', '800')) +
+      field(T('يوم نزول الراتب'), '<select class="in" id="o-day">' + range(1, 31).map(function (d) { return '<option>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
+      T('<div class="hint">بعدها أضف التزاماتك الثابتة (الإيجار، الجمعية، المدرسة) من صفحة الميزانية، ليُحسب المتاح للصرف.</div>') +
+      T('<button class="btn" id="o-go">ابدأ</button>'));
   }
 
   // ------------------------------------------------------------ الأحداث
@@ -587,8 +702,16 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.n) { state.settings.notify[t.dataset.n] = t.checked; save(); }
+    if (t.id === 's-lang' || t.id === 'o-lang') {
+      state.settings.lang = t.value === 'en' ? 'en' : 'ar';
+      call('setLanguage', state.settings.lang);
+      if (t.id === 'o-lang') { applyLang(); onboarding(); render(); return; }
+      save().then(function () { render(); reschedule(); });
+      render();
+      return;
+    }
     if (t.id === 's-hide') { state.settings.hideAmounts = t.checked; save().then(render); }
-    if (t.id === 's-cur') { state.settings.currency = t.value; save('غُيرت العملة').then(render); }
+    if (t.id === 's-cur') { state.settings.currency = t.value; save(T('غُيرت العملة')).then(render); }
     if (t.id === 'x-every') { $('#x-month-wrap').hidden = +t.value === 1; }
     if (t.id === 'f-fixedId' && t.value) {
       var f = state.settings.fixed.find(function (x) { return x.id === t.value; });
@@ -602,52 +725,52 @@
     e.preventDefault();
     var text = $('#quickText').value.trim().replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace('٫', '.');
     var m = text.match(/(\d+(?:[.,]\d+)?)/);
-    if (!m) return toast('اكتب المبلغ مع الوصف، مثل: بنزين 5');
+    if (!m) return toast(T('اكتب المبلغ مع الوصف، مثل: بنزين 5'));
     var amount = num(m[1]), name = text.replace(m[0], '').replace(/\s+/g, ' ').trim();
-    if (!(amount > 0)) return toast('أدخل المبلغ');
+    if (!(amount > 0)) return toast(T('أدخل المبلغ'));
     var r = C.addTxn(state, { type: 'debit', amount: amount, currency: cur(), merchant: name, category: name ? C.guessCategory(name, 'debit') : 'other', source: 'manual', date: new Date().toISOString() }, new Date());
-    save('أضيف: ' + (name || 'مصروف') + ' ' + plain(amount)).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
+    save(T('أضيف: ') + (name || T('مصروف')) + ' ' + plain(amount)).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
   });
 
   function markPaid(id) {
     var f = state.settings.fixed.find(function (x) { return x.id === id; });
     if (!f) return;
     var r = C.addTxn(state, { type: 'debit', amount: +f.amount, currency: cur(), category: 'fixed', fixedId: f.id, merchant: f.name, source: 'manual', date: new Date().toISOString() }, new Date());
-    save('سُجل دفع ' + f.name + ' ✓').then(function (ok) { if (ok) call('haptic', 'success'); render(); });
+    save(T('سُجل دفع ') + f.name + ' ✓').then(function (ok) { if (ok) call('haptic', 'success'); render(); });
     return r;
   }
 
   function scan(method) {
     call(method, { base: cur() }).then(function (r) {
       if (!r) return;
-      if (!r.total) toast('لم أجد الإجمالي. أدخله بيدك.');
+      if (!r.total) toast(T('لم أجد الإجمالي. أدخله بيدك.'));
       openAdd('receipt', { type: 'debit', amount: r.total || '', currency: r.currency || cur(), merchant: r.merchant || '', date: r.date || new Date().toISOString() });
-    }).catch(function (err) { toast('تعذرت القراءة: ' + (err && err.message || err)); });
+    }).catch(function (err) { toast(T('تعذرت القراءة: ') + (err && err.message || err)); });
   }
 
   var Actions = {
     eye: function () { state.settings.hideAmounts = !state.settings.hideAmounts; save().then(render); render(); },
     'f-save': function (el) {
       var f = readForm();
-      if (!(f.amount > 0)) return toast('أدخل المبلغ');
+      if (!(f.amount > 0)) return toast(T('أدخل المبلغ'));
       if (el.dataset.id) {
         C.updateTxn(state, el.dataset.id, f);
-        closeSheet(); save('حُفظ التعديل').then(render);
+        closeSheet(); save(T('حُفظ التعديل')).then(render);
         return;
       }
       f.source = el.dataset.src || 'manual';
       var r = C.addTxn(state, f, new Date());
       closeSheet();
-      var msg = r.status === 'linked' ? 'رُبطت برسالة البنك المسجلة بالمبلغ نفسه' : r.txn && r.txn.fixed ? 'سُجل الالتزام، ولا يُحسب من المصروفات' : 'أضيفت الحركة';
+      var msg = r.status === 'linked' ? T('رُبطت برسالة البنك المسجلة بالمبلغ نفسه') : r.txn && r.txn.fixed ? T('سُجل الالتزام، ولا يُحسب من المصروفات') : T('أضيفت الحركة');
       save(msg).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
     },
     'f-del': function (el) {
-      if (!confirm('حذف هذه الحركة؟')) return;
-      C.deleteTxn(state, el.dataset.id); closeSheet(); save('حُذفت').then(render);
+      if (!confirm(T('حذف هذه الحركة؟'))) return;
+      C.deleteTxn(state, el.dataset.id); closeSheet(); save(T('حُذفت')).then(render);
     },
     smsAdd: function () {
       var text = $('#smsText').value.trim();
-      if (!text) return toast('الصق الرسالة أولا');
+      if (!text) return toast(T('الصق الرسالة أولا'));
       var r = C.ingestSms(state, { text: text, sender: 'manual', receivedAt: new Date().toISOString() }, new Date());
       var msg = C.describeResult(state, r);
       closeSheet();
@@ -661,26 +784,26 @@
       st.savings = num($('#b-savings').value);
       st.budget = num($('#b-budget').value);
       st.salaryDay = +$('#b-day').value;
-      closeSheet(); save('حُفظت الميزانية').then(render);
+      closeSheet(); save(T('حُفظت الميزانية')).then(render);
     },
     'b-suggest': function () {
       var l = C.suggestLimits(state, new Date());
-      if (!Object.keys(l).length) return toast('لا يوجد صرف كافٍ للاقتراح بعد');
+      if (!Object.keys(l).length) return toast(T('لا يوجد صرف كافٍ للاقتراح بعد'));
       document.querySelectorAll('[data-limit]').forEach(function (i) { if (l[i.dataset.limit]) i.value = l[i.dataset.limit]; });
-      toast('اقتراحات من متوسط صرفك مع هامش 5٪. راجعها ثم احفظ.');
+      toast(T('اقتراحات من متوسط صرفك مع هامش 5٪. راجعها ثم احفظ.'));
     },
     'b-limits': function () {
       var lim = {};
       document.querySelectorAll('[data-limit]').forEach(function (i) { var v = num(i.value); if (v > 0) lim[i.dataset.limit] = v; });
-      state.settings.limits = lim; save('حُفظت الحدود').then(render);
+      state.settings.limits = lim; save(T('حُفظت الحدود')).then(render);
     },
     'fx-add': function () { openFixed(null); },
     'fx-add2': function () { openFixed(null); },
     'x-save': function (el) {
-      var p = { name: $('#x-name').value.trim() || 'التزام', amount: num($('#x-amount').value), every: +$('#x-every').value, day: +$('#x-day').value || null, dueMonth: +$('#x-month').value, match: $('#x-match').value.trim() };
-      if (!(p.amount > 0)) return toast('أدخل المبلغ');
+      var p = { name: $('#x-name').value.trim() || T('التزام'), amount: num($('#x-amount').value), every: +$('#x-every').value, day: +$('#x-day').value || null, dueMonth: +$('#x-month').value, match: $('#x-match').value.trim() };
+      if (!(p.amount > 0)) return toast(T('أدخل المبلغ'));
       if (el.dataset.id) C.updateFixed(state, el.dataset.id, p); else C.addFixed(state, p);
-      closeSheet(); save('حُفظ الالتزام').then(render);
+      closeSheet(); save(T('حُفظ الالتزام')).then(render);
     },
     'x-pay': function (el) {
       var f = state.settings.fixed.find(function (x) { return x.id === el.dataset.id; });
@@ -688,14 +811,14 @@
       openAdd('manual', { type: 'debit', amount: f.amount, category: 'fixed', fixedId: f.id, merchant: f.name, date: new Date().toISOString() });
     },
     'x-del': function (el) {
-      if (!confirm('حذف هذا الالتزام؟ تبقى دفعاته المسجلة.')) return;
-      C.deleteFixed(state, el.dataset.id); closeSheet(); save('حُذف الالتزام').then(render);
+      if (!confirm(T('حذف هذا الالتزام؟ تبقى دفعاته المسجلة.'))) return;
+      C.deleteFixed(state, el.dataset.id); closeSheet(); save(T('حُذف الالتزام')).then(render);
     },
     'g-add': function () { openGoal(null); },
     'g-save': function (el) {
-      var p = { name: $('#g-name').value.trim() || 'هدف', target: num($('#g-target').value), saved: num($('#g-saved').value) };
+      var p = { name: $('#g-name').value.trim() || T('هدف'), target: num($('#g-target').value), saved: num($('#g-saved').value) };
       if (el.dataset.id) C.updateGoal(state, el.dataset.id, p); else C.addGoal(state, p);
-      closeSheet(); save('حُفظ الهدف').then(render);
+      closeSheet(); save(T('حُفظ الهدف')).then(render);
     },
     'g-del': function (el) { C.deleteGoal(state, el.dataset.id); closeSheet(); save().then(render); },
     's-shortcuts': function () { call('openShortcuts'); },
@@ -706,23 +829,23 @@
         if (!txt) return;
         try {
           var s = C.importBackup(txt);
-          if (!confirm('استبدال بياناتك الحالية بالنسخة (' + s.txns.length + ' حركة)؟')) return;
+          if (!confirm(T('استبدال بياناتك الحالية بالنسخة (') + s.txns.length + T(' حركة)؟'))) return;
           var rev = state.rev; state = s; state.rev = rev;
-          save('استُعيدت النسخة').then(render);
+          save(T('استُعيدت النسخة')).then(render);
         } catch (err) { toast(err.message); }
       });
     },
     's-wipe': function () {
-      if (!confirm('حذف كل الحركات والإعدادات والأهداف نهائيا؟ لا يمكن التراجع.')) return;
+      if (!confirm(T('حذف كل الحركات والإعدادات والأهداف نهائيا؟ لا يمكن التراجع.'))) return;
       var rev = state.rev; state = C.defaultState(); state.rev = rev;
-      save('حُذفت البيانات').then(function () { go('home'); onboarding(); });
+      save(T('حُذفت البيانات')).then(function () { go('home'); onboarding(); });
     },
     'o-go': function () {
       var st = state.settings;
       st.currency = $('#o-cur').value; st.income = num($('#o-income').value); st.salaryDay = +$('#o-day').value; st.onboarded = true;
       closeSheet();
       call('requestNotifications');
-      save('جاهز. أضف التزاماتك من صفحة الميزانية').then(render);
+      save(T('جاهز. أضف التزاماتك من صفحة الميزانية')).then(render);
     }
   };
 
@@ -730,15 +853,16 @@
   var TABS = [['home', 'home', 'الرئيسية'], ['txns', 'list', 'الحركات'], null, ['analysis', 'chart', 'التحليل'], ['budget', 'wallet', 'الميزانية']];
   function tabbar() {
     return TABS.map(function (t) {
-      if (!t) return '<button class="add" id="addBtn" aria-label="إضافة حركة">' + icon('plus') + '</button>';
-      return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + icon(t[1]) + '<span>' + t[2] + '</span></button>';
+      if (!t) return T('<button class="add" id="addBtn" aria-label="إضافة حركة">') + icon('plus') + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + icon(t[1]) + '<span>' + T(t[2]) + '</span></button>';
     }).join('');
   }
 
   function go(t) { tab = t; window.scrollTo(0, 0); render(); }
 
   function render() {
-    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings }[tab]();
+    applyLang();
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut }[tab]();
     $('#view').innerHTML = v;
     $('#tabbar').innerHTML = tabbar();
   }
@@ -746,6 +870,7 @@
   // ------------------------------------------------------------ البدء
   call('loadState').then(function (json) {
     state = C.migrate(json ? JSON.parse(json) : null);
+    call('setLanguage', state.settings.lang);
     render();
     reschedule();
     if (!state.settings.onboarded) onboarding();

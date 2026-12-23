@@ -399,3 +399,18 @@ test('رسالة البنك بمبلغ الالتزام قرب موعده تُط
   assert.equal(r.txn.fixed, true);
   assert.equal(C.summary(s, NOW).spent, 0);
 });
+
+// ---------------------------------------------------------------- اللغة
+test('الإنجليزية: أسماء الفئات والعملة والتنبيهات والوصف تتبع لغة الإعدادات', () => {
+  const s = fresh({ lang: 'en' });
+  const r = C.ingestSms(s, { text: 'Your account was debited with OMR 2.500 at SHELL', sender: 'Bank', receivedAt: at(15, 9) }, NOW);
+  assert.equal(r.txn.category, 'car');
+  assert.equal(C.CAT.car.name, 'Car');
+  assert.equal(C.subName('car', 'fuel'), 'Fuel');
+  assert.equal(C.describeResult(s, r), 'Added debit 2.500 OMR from SHELL');
+  assert.match(r.notifications[0].title, /^Debit 2\.500 OMR/);
+  assert.equal(C.summary(s, NOW).health.label, 'Excellent');
+  s.settings.lang = 'ar';
+  assert.equal(C.describeResult(s, r), 'أضيف خصم 2.500 ر.ع من SHELL');
+  assert.equal(C.CAT.car.name, 'السيارة');
+});

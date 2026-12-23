@@ -38,7 +38,7 @@ final class Store {
 
     /// رسالة بنك وصلت عبر الاختصار: تُقرأ وتُحفظ وتُنبَّه دون فتح التطبيق
     func ingest(text: String, sender: String?) -> IngestOutcome {
-        var outcome = IngestOutcome(message: "تعذرت قراءة الرسالة", changed: false)
+        var outcome = IngestOutcome(message: Lang.t("تعذرت قراءة الرسالة", "Couldn't read the message"), changed: false)
         var notifications: [[String: Any]] = []
         var plan: [[String: Any]] = []
         var newState: String?

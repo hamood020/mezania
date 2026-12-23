@@ -1,0 +1,10 @@
+/* Shortcuts action, shown in English when the iPhone language is English */
+"إضافة رسالة بنك" = "Add Bank Message";
+"يقرأ رسالة البنك ويضيف الخصم أو الإيداع إلى ميزانيتي، دون فتح التطبيق." = "Reads a bank message and adds the debit or credit to Mezania without opening the app.";
+"الرسالة" = "Message";
+"نص رسالة البنك. اختر «محتوى» من «إدخال الاختصار»." = "The bank message text. Choose Content from Shortcut Input.";
+"المرسل" = "Sender";
+"اختياري. تُتجاهل الرسائل الواردة من أرقام هواتف كاملة." = "Optional. Messages from full phone numbers are ignored.";
+"أضف ${message} إلى ميزانيتي" = "Add ${message} to Mezania";
+"أضف رسالة بنك إلى ${applicationName}" = "Add a bank message to ${applicationName}";
+"رسالة بنك" = "Bank message";

@@ -78,6 +78,10 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return (true, nil)
 
+        case "setLanguage":
+            Lang.set((args as? String) ?? ((args as? [Any])?.first as? String) ?? "ar")
+            return (true, nil)
+
         case "openShortcuts":
             if let url = URL(string: "shortcuts://") { _ = await UIApplication.shared.open(url) }
             return (true, nil)

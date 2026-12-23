@@ -38,12 +38,21 @@
 
   function round(n, d) { var p = Math.pow(10, d == null ? 3 : d); return Math.round(n * p) / p; }
 
+  // اللغة: 'ar' أو 'en'. تُضبط من state.settings.lang عند كل استدعاء يحمل الحالة.
+  var LANG = 'ar';
+  function setLang(l) { LANG = l === 'en' ? 'en' : 'ar'; return LANG; }
+  function useLang(state) { if (state && state.settings) setLang(state.settings.lang); }
+  function L(ar, en) { return LANG === 'en' ? en : ar; }
+  var CUR_EN = { OMR: 'Omani rial', AED: 'UAE dirham', SAR: 'Saudi riyal', QAR: 'Qatari riyal', BHD: 'Bahraini dinar', KWD: 'Kuwaiti dinar', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', INR: 'Indian rupee' };
+  function curShort(code) { var c = CURRENCIES[code] || CURRENCIES.OMR; return LANG === 'en' && !/^[$€£₹]$/.test(c.short) ? (CURRENCIES[code] ? code : 'OMR') : c.short; }
+  function curName(code) { var c = CURRENCIES[code] || CURRENCIES.OMR; return LANG === 'en' ? CUR_EN[code] || code : c.name; }
+
   function formatMoney(amount, cur) {
     var c = CURRENCIES[cur] || CURRENCIES.OMR;
     var n = Math.abs(amount || 0).toFixed(c.decimals);
     var parts = n.split('.');
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return (amount < 0 ? '-' : '') + parts.join('.') + ' ' + c.short;
+    return (amount < 0 ? '-' : '') + parts.join('.') + ' ' + curShort(cur);
   }
 
   // ---------------------------------------------------------------- الفئات
@@ -139,8 +148,23 @@
     { id: 'refund', name: 'استرداد', icon: '↩️', type: 'credit', words: ['refund', 'reversal', 'استرداد', 'إرجاع'] },
     { id: 'income_other', name: 'دخل آخر', icon: '💰', type: 'credit', words: [] }
   ];
+  var CAT_EN = { food: 'Restaurants & cafés', groceries: 'Groceries', car: 'Car', home: 'Home', bills: 'Phone & telecom', family: 'Family & kids', shopping: 'Shopping', personal: 'Personal care', health: 'Health', education: 'Education', fun: 'Fun & subscriptions', transport: 'Travel & transport', social: 'Occasions & giving', cash: 'Cash withdrawal', transfer: 'Transfers', other: 'Other', fixed: 'Fixed commitment', salary: 'Salary', income_transfer: 'Incoming transfer', refund: 'Refund', income_other: 'Other income' };
+  var SUB_EN = { delivery: 'Food delivery', cafe: 'Cafés', sweets: 'Sweets & bakery', restaurant: 'Restaurants', veg: 'Fruit & veg', meat: 'Meat & fish', cleaning: 'Cleaning supplies', supplies: 'Household groceries',
+    fuel: 'Fuel', service: 'Maintenance', parts: 'Parts & tyres', wash: 'Car wash', insurance: 'Insurance & registration', fines: 'Fines', parking: 'Parking & tolls',
+    electricity: 'Electricity', water: 'Water', gas: 'Gas', internet: 'Internet', repair: 'Home repairs', furniture: 'Furniture & tools', maid: 'Housemaid',
+    mobile: 'Mobile credit & plans', other_bill: 'Other bills', baby: 'Baby milk & diapers', toys: 'Toys', kids_clothes: 'Kids\' clothes', school_supplies: 'School supplies', allowance: 'Kids\' allowance',
+    clothes: 'Clothes & shoes', electronics: 'Electronics', online: 'Online shopping', general: 'General shopping', barber: 'Barber & salon', perfume: 'Perfume & cosmetics', laundry: 'Laundry',
+    pharmacy: 'Pharmacy', dental: 'Dental', optics: 'Glasses', clinic: 'Clinic & hospital', fees: 'Tuition fees', books: 'Books & stationery', courses: 'Courses',
+    subscriptions: 'Subscriptions', games: 'Video games', gym: 'Gym', outing: 'Cinema & outings', flights: 'Flights', hotel: 'Hotels & stays', taxi: 'Taxi & transport',
+    gifts: 'Gifts', occasions: 'Weddings & occasions', charity: 'Charity & zakat' };
+  function bilingual(o, en) {
+    o.ar = o.name; o.en = en || o.name;
+    Object.defineProperty(o, 'name', { get: function () { return LANG === 'en' ? o.en : o.ar; }, enumerable: true, configurable: true });
+  }
   var CAT = {};
   CATEGORIES.forEach(function (c) {
+    bilingual(c, CAT_EN[c.id]);
+    (c.subs || []).forEach(function (x) { bilingual(x, SUB_EN[x.id]); });
     c.subs = c.subs || [];
     c.words = (c.words || []).concat.apply(c.words || [], c.subs.map(function (x) { return x.words; }));
     CAT[c.id] = c;
@@ -433,6 +457,8 @@
   }
 
   var AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function months() { return LANG === 'en' ? EN_MONTHS : AR_MONTHS; }
 
   // ---------------------------------------------------------------- الحالة
   function defaultState() {
@@ -449,6 +475,7 @@
         smallThreshold: 0,
         notify: { txn: true, thresholds: true, morning: true, insight: true, evening: true, weekly: true, recurring: true },
         onboarded: false,
+        lang: 'ar',
         fixed: [],
         savings: 0
       },
@@ -530,6 +557,7 @@
 
   // إدخال يدوي أو فاتورة: يُربط بحركة رسالة سابقة بالمبلغ نفسه إن وُجدت
   function addTxn(state, p, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var base = state.settings.currency;
     var t = makeTxn(state, p);
@@ -595,6 +623,7 @@
 
   // رسالة البنك: تجاهل، أو دمج مع رسالة البطاقة/الحساب، أو ربط بإدخال سابق، أو إضافة
   function ingestSms(state, input, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var base = state.settings.currency;
     var text = String(input.text || '');
@@ -649,19 +678,23 @@
   }
 
   function txnNotification(state, t, now) {
+    useLang(state);
     var base = state.settings.currency;
     var s = summary(state, now);
-    var title = (t.type === 'debit' ? 'خصم ' : 'إيداع ') + formatMoney(amt(t, base), base) + (t.merchant ? ' — ' + t.merchant : '');
-    var body = t.fixed ? 'التزام ثابت: «' + (fixedName(state, t) || t.merchant || 'ثابت') + '». لا يُحسب من مصروفاتك.' : t.type === 'debit'
-      ? (s.budget > 0 ? 'المتبقي من الميزانية ' + formatMoney(s.remaining, base) + '، وحد اليوم المتبقي ' + formatMoney(Math.max(0, s.todayLeft), base) : 'الفئة: ' + catName(t.category))
-      : 'أضيف إلى دخل هذا الشهر.';
+    var title = (t.type === 'debit' ? L('خصم ', 'Debit ') : L('إيداع ', 'Credit ')) + formatMoney(amt(t, base), base) + (t.merchant ? ' — ' + t.merchant : '');
+    var fx = fixedName(state, t) || t.merchant || L('ثابت', 'fixed');
+    var body = t.fixed ? L('التزام ثابت: «' + fx + '». لا يُحسب من مصروفاتك.', 'Fixed commitment: "' + fx + '". Not counted as spending.') : t.type === 'debit'
+      ? (s.budget > 0 ? L('المتبقي من الميزانية ' + formatMoney(s.remaining, base) + '، وحد اليوم المتبقي ' + formatMoney(Math.max(0, s.todayLeft), base),
+          'Budget left ' + formatMoney(s.remaining, base) + ', today\'s limit left ' + formatMoney(Math.max(0, s.todayLeft), base)) : L('الفئة: ', 'Category: ') + catName(t.category))
+      : L('أضيف إلى دخل هذا الشهر.', 'Added to this month\'s income.');
     return { id: 'txn-' + t.id, title: title, body: body };
   }
 
-  function catName(id) { return CAT[id] ? CAT[id].name : 'أخرى'; }
+  function catName(id) { return CAT[id] ? CAT[id].name : L('أخرى', 'Other'); }
 
   // تنبيهات 80٪ و100٪ للميزانية ولكل فئة، مرة واحدة لكل فترة
   function thresholdNotifications(state, now) {
+    useLang(state);
     if (!state.settings.notify.thresholds) return [];
     var s = summary(state, now), base = state.settings.currency, out = [];
     function check(key, spent, limit, label) {
@@ -675,15 +708,15 @@
           if (lvl === 100) state.notified[s.period.key + ':' + key + ':80'] = state.notified[s.period.key + ':' + key + ':80'] || now.toISOString();
           out.push({
             id: 'th-' + k,
-            title: lvl === 100 ? 'تجاوزت ' + label : 'بلغت 80٪ من ' + label,
-            body: 'صرفت ' + formatMoney(spent, base) + ' من ' + formatMoney(limit, base) + '.'
+            title: lvl === 100 ? L('تجاوزت ' + label, 'Over ' + label) : L('بلغت 80٪ من ' + label, '80% of ' + label + ' used'),
+            body: L('صرفت ' + formatMoney(spent, base) + ' من ' + formatMoney(limit, base) + '.', 'Spent ' + formatMoney(spent, base) + ' of ' + formatMoney(limit, base) + '.')
           });
         }
         return true;
       });
     }
-    check('budget', s.spent, s.budget, 'الميزانية');
-    s.byCategory.forEach(function (c) { check('cat-' + c.id, c.spent, c.limit, 'حد ' + c.name); });
+    check('budget', s.spent, s.budget, L('الميزانية', 'budget'));
+    s.byCategory.forEach(function (c) { check('cat-' + c.id, c.spent, c.limit, L('حد ' + c.name, c.name + ' limit')); });
     pruneNotified(state, now);
     return out;
   }
@@ -718,6 +751,7 @@
   }
 
   function summary(state, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var st = state.settings, base = st.currency;
     var period = periodOf(now, st.salaryDay);
@@ -759,7 +793,7 @@
 
     var history = previousPeriods(state, now, 5).reverse().concat([period]).map(function (p) {
       var t = periodTotals(state, p);
-      return { key: p.key, label: AR_MONTHS[p.start.getMonth()], income: t.income, spent: t.spent, fixed: t.fixed };
+      return { key: p.key, label: months()[p.start.getMonth()], income: t.income, spent: t.spent, fixed: t.fixed };
     });
 
     var s = {
@@ -781,25 +815,25 @@
   }
 
   function health(s) {
-    if (!(s.budget > 0)) return { score: null, label: 'حدد ميزانيتك أولا', reasons: [] };
+    if (!(s.budget > 0)) return { score: null, label: L('حدد ميزانيتك أولا', 'Set your budget first'), reasons: [] };
     var score = 100, reasons = [];
     var timeFrac = (s.period.dayIndex + 1) / s.period.days;
     var spentFrac = s.spent / s.budget;
     if (spentFrac > timeFrac) {
       var p = Math.min(35, Math.round((spentFrac - timeFrac) * 100));
-      if (p > 0) { score -= p; reasons.push('الصرف أسرع من الخطة'); }
+      if (p > 0) { score -= p; reasons.push(L('الصرف أسرع من الخطة', 'Spending faster than planned')); }
     }
-    if (s.spent > s.budget) { score -= 20; reasons.push('تجاوزت الميزانية'); }
+    if (s.spent > s.budget) { score -= 20; reasons.push(L('تجاوزت الميزانية', 'Over budget')); }
     if (s.income > 0 && s.period.dayIndex >= 2) {
       var projected = s.spent / timeFrac;
       var rate = (s.income - (s.fixedTotal || 0) - projected) / s.income;
-      if (rate < 0.1) { var q = Math.min(25, Math.round((0.1 - rate) * 100)); if (q > 0) { score -= q; reasons.push('الادخار المتوقع أقل من 10٪'); } }
+      if (rate < 0.1) { var q = Math.min(25, Math.round((0.1 - rate) * 100)); if (q > 0) { score -= q; reasons.push(L('الادخار المتوقع أقل من 10٪', 'Expected savings below 10%')); } }
     }
     var over = s.byCategory.filter(function (c) { return c.limit > 0 && c.spent > c.limit; }).length;
-    if (over) { score -= Math.min(15, over * 5); reasons.push(over + ' فئة فوق حدها'); }
-    if (s.todayLeft < 0) { score -= 5; reasons.push('تجاوزت حد اليوم'); }
+    if (over) { score -= Math.min(15, over * 5); reasons.push(L(over + ' فئة فوق حدها', over + (over === 1 ? ' category' : ' categories') + ' over limit')); }
+    if (s.todayLeft < 0) { score -= 5; reasons.push(L('تجاوزت حد اليوم', 'Over today\'s limit')); }
     score = Math.max(0, Math.min(100, Math.round(score)));
-    var label = score >= 80 ? 'ممتاز' : score >= 60 ? 'جيد' : score >= 40 ? 'يحتاج انتباها' : 'حرج';
+    var label = score >= 80 ? L('ممتاز', 'Excellent') : score >= 60 ? L('جيد', 'Good') : score >= 40 ? L('يحتاج انتباها', 'Needs attention') : L('حرج', 'Critical');
     return { score: score, label: label, reasons: reasons };
   }
 
@@ -874,22 +908,23 @@
 
   // ---------------------------------------------------------------- المقترحات
   function insights(state, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var s = summary(state, now), base = s.currency, out = [];
     var period = periodOf(now, state.settings.salaryDay);
     var money = function (v) { return formatMoney(v, base); };
 
     if (s.budget > 0 && s.spent > s.budget) {
-      out.push({ id: 'over-budget', level: 'alert', title: 'تجاوزت الميزانية', body: 'صرفت ' + money(s.spent) + ' والميزانية ' + money(s.budget) + '. الزيادة ' + money(s.spent - s.budget) + '.' });
+      out.push({ id: 'over-budget', level: 'alert', title: L('تجاوزت الميزانية', 'Over budget'), body: L('صرفت ' + money(s.spent) + ' والميزانية ' + money(s.budget) + '. الزيادة ' + money(s.spent - s.budget) + '.', 'You spent ' + money(s.spent) + ' of a ' + money(s.budget) + ' budget, ' + money(s.spent - s.budget) + ' over.') });
     }
     s.byCategory.forEach(function (c) {
-      if (c.limit > 0 && c.spent > c.limit) out.push({ id: 'over-' + c.id, level: 'alert', title: 'تجاوزت حد ' + c.name, body: 'صرفت ' + money(c.spent) + ' من حد ' + money(c.limit) + '.' });
+      if (c.limit > 0 && c.spent > c.limit) out.push({ id: 'over-' + c.id, level: 'alert', title: L('تجاوزت حد ' + c.name, 'Over the ' + c.name + ' limit'), body: L('صرفت ' + money(c.spent) + ' من حد ' + money(c.limit) + '.', 'Spent ' + money(c.spent) + ' of a ' + money(c.limit) + ' limit.') });
     });
 
     if (s.budget > 0 && s.period.dayIndex >= 3 && s.spent <= s.budget) {
       var projected = s.spent / ((s.period.dayIndex + 1) / s.period.days);
       if (projected > s.budget * 1.05) {
-        out.push({ id: 'pace', level: 'warn', title: 'الصرف أسرع من الخطة', body: 'بهذه السرعة ستصرف نحو ' + money(projected) + ' بنهاية الشهر. لتبقى في الميزانية اصرف ' + money(Math.max(0, s.remaining) / s.period.daysLeft) + ' يوميا.' });
+        out.push({ id: 'pace', level: 'warn', title: L('الصرف أسرع من الخطة', 'Spending faster than planned'), body: L('بهذه السرعة ستصرف نحو ' + money(projected) + ' بنهاية الشهر. لتبقى في الميزانية اصرف ' + money(Math.max(0, s.remaining) / s.period.daysLeft) + ' يوميا.', 'At this pace you will spend about ' + money(projected) + ' by month end. To stay on budget, spend ' + money(Math.max(0, s.remaining) / s.period.daysLeft) + ' a day.') });
       }
     }
 
@@ -898,7 +933,7 @@
       s.byCategory.forEach(function (c) {
         var avg = prev.reduce(function (a, t) { return a + (t.cats[c.id] || 0); }, 0) / prev.length;
         if (avg > 0 && c.spent > avg * 1.3 && c.spent - avg > Math.max(1, s.budget * 0.03)) {
-          out.push({ id: 'spike-' + c.id, level: 'warn', title: c.name + ' أعلى من المعتاد', body: 'صرفت ' + money(c.spent) + ' هذا الشهر، ومتوسطك ' + money(avg) + '.' });
+          out.push({ id: 'spike-' + c.id, level: 'warn', title: L(c.name + ' أعلى من المعتاد', c.name + ' higher than usual'), body: L('صرفت ' + money(c.spent) + ' هذا الشهر، ومتوسطك ' + money(avg) + '.', 'You spent ' + money(c.spent) + ' this month; your average is ' + money(avg) + '.') });
         }
       });
     }
@@ -911,7 +946,7 @@
         if (sameAmount(a, b, base) && merchantKey(a.merchant) && merchantKey(a.merchant) === merchantKey(b.merchant) &&
           Math.abs(new Date(a.date) - new Date(b.date)) <= 30 * 60000) {
           dupSeen[a.id] = dupSeen[b.id] = true;
-          out.push({ id: 'dup-' + a.id + '-' + b.id, level: 'warn', title: 'خصم مكرر محتمل', body: 'خصمان بمبلغ ' + money(amt(a, base)) + ' من ' + a.merchant + ' خلال نصف ساعة. راجع كشف الحساب.', txnIds: [a.id, b.id] });
+          out.push({ id: 'dup-' + a.id + '-' + b.id, level: 'warn', title: L('خصم مكرر محتمل', 'Possible duplicate charge'), body: L('خصمان بمبلغ ' + money(amt(a, base)) + ' من ' + a.merchant + ' خلال نصف ساعة. راجع كشف الحساب.', 'Two charges of ' + money(amt(a, base)) + ' at ' + a.merchant + ' within half an hour. Check your statement.'), txnIds: [a.id, b.id] });
         }
       });
     });
@@ -919,20 +954,20 @@
     var rec = recurring(state, now);
     if (rec.length) {
       var sum = rec.reduce(function (a, r) { return a + r.amount; }, 0);
-      out.push({ id: 'recurring', level: 'info', title: rec.length + ' مدفوعات شهرية متكررة', body: 'مجموعها ' + money(sum) + ' شهريا: ' + rec.slice(0, 4).map(function (r) { return r.merchant; }).join('، ') + '. ألغِ ما لا تستخدمه.' });
+      out.push({ id: 'recurring', level: 'info', title: L(rec.length + ' مدفوعات شهرية متكررة', rec.length + ' recurring monthly payment' + (rec.length === 1 ? '' : 's')), body: L('مجموعها ' + money(sum) + ' شهريا: ' + rec.slice(0, 4).map(function (r) { return r.merchant; }).join('، ') + '. ألغِ ما لا تستخدمه.', money(sum) + ' a month: ' + rec.slice(0, 4).map(function (r) { return r.merchant; }).join(', ') + '. Cancel what you don\'t use.') });
     }
 
     var food = debits.filter(function (t) { return t.category === 'food'; });
     var foodSum = food.reduce(function (a, t) { return a + amt(t, base); }, 0);
     if (food.length >= 8 || (s.spent > 0 && foodSum > s.spent * 0.25 && food.length >= 4)) {
-      out.push({ id: 'food', level: 'info', title: 'طلبات المطاعم كثيرة', body: food.length + ' طلبا بمجموع ' + money(foodSum) + ' هذا الشهر. تقليلها إلى النصف يوفر نحو ' + money(foodSum / 2) + '.' });
+      out.push({ id: 'food', level: 'info', title: L('طلبات المطاعم كثيرة', 'Lots of restaurant orders'), body: L(food.length + ' طلبا بمجموع ' + money(foodSum) + ' هذا الشهر. تقليلها إلى النصف يوفر نحو ' + money(foodSum / 2) + '.', food.length + ' orders totalling ' + money(foodSum) + ' this month. Halving them saves about ' + money(foodSum / 2) + '.') });
     }
 
     var small = +state.settings.smallThreshold || Math.max(1, s.budget * 0.01);
     var smalls = debits.filter(function (t) { return amt(t, base) <= small; });
     var smallSum = smalls.reduce(function (a, t) { return a + amt(t, base); }, 0);
     if (smalls.length >= 15 && smallSum >= s.spent * 0.1) {
-      out.push({ id: 'small', level: 'info', title: 'المشتريات الصغيرة تتراكم', body: smalls.length + ' عملية صغيرة مجموعها ' + money(smallSum) + '، أي ' + Math.round(smallSum / s.spent * 100) + '٪ من صرفك.' });
+      out.push({ id: 'small', level: 'info', title: L('المشتريات الصغيرة تتراكم', 'Small purchases add up'), body: L(smalls.length + ' عملية صغيرة مجموعها ' + money(smallSum) + '، أي ' + Math.round(smallSum / s.spent * 100) + '٪ من صرفك.', smalls.length + ' small purchases totalling ' + money(smallSum) + ', ' + Math.round(smallSum / s.spent * 100) + '% of your spending.') });
     }
     var order = { alert: 0, warn: 1, info: 2 };
     return out.sort(function (a, b) { return order[a.level] - order[b.level]; });
@@ -942,6 +977,7 @@
   // يعيد التنبيهات المستحقة خلال 24 ساعة القادمة فقط، لأن محتواها يُحسب من بيانات الآن.
   // يُعاد حسابه كلما فُتح التطبيق أو وصلت رسالة أو عمل التحديث في الخلفية.
   function plan(state, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var st = state.settings, n = st.notify, base = st.currency, out = [];
     var horizon = new Date(now.getTime() + DAY);
@@ -955,34 +991,35 @@
       [startOfDay(now), tomorrow].forEach(function (d) {
         var when = at(d, 9);
         var sd = summaryAssumingNoMoreSpend(state, when);
-        push('morning-' + dayKey(d), when, 'حد اليوم ' + money(sd.dailyLimit), 'المتبقي من الميزانية ' + money(sd.remaining) + ' لـ ' + sd.period.daysLeft + ' يوما.');
+        push('morning-' + dayKey(d), when, L('حد اليوم ', 'Today\'s limit ') + money(sd.dailyLimit), L('المتبقي من الميزانية ' + money(sd.remaining) + ' لـ ' + sd.period.daysLeft + ' يوما.', money(sd.remaining) + ' of budget left for ' + sd.period.daysLeft + ' days.'));
       });
     }
     if (n.insight) {
       var when16 = at(now, 16);
       var ins = insights(state, now)[0];
       if (ins) push('insight-' + dayKey(now), when16, ins.title, ins.body);
-      else if (s.budget > 0) push('insight-' + dayKey(now), when16, 'حالة اليوم', 'صرفت ' + money(s.todaySpent) + ' من حد اليوم ' + money(s.dailyLimit) + '.');
+      else if (s.budget > 0) push('insight-' + dayKey(now), when16, L('حالة اليوم', 'Today so far'), L('صرفت ' + money(s.todaySpent) + ' من حد اليوم ' + money(s.dailyLimit) + '.', 'Spent ' + money(s.todaySpent) + ' of today\'s ' + money(s.dailyLimit) + ' limit.'));
     }
     if (n.evening) {
-      push('evening-' + dayKey(now), at(now, 21), 'ملخص اليوم',
-        s.todayCount ? 'صرفت ' + money(s.todaySpent) + ' في ' + s.todayCount + ' حركات.' + (s.budget > 0 ? ' المتبقي ' + money(s.remaining) + '.' : '') : 'لم تُسجل أي مصروفات اليوم حتى الآن.');
+      push('evening-' + dayKey(now), at(now, 21), L('ملخص اليوم', 'Today\'s summary'),
+        s.todayCount ? L('صرفت ' + money(s.todaySpent) + ' في ' + s.todayCount + ' حركات.' + (s.budget > 0 ? ' المتبقي ' + money(s.remaining) + '.' : ''), 'Spent ' + money(s.todaySpent) + ' in ' + s.todayCount + ' transaction' + (s.todayCount === 1 ? '' : 's') + '.' + (s.budget > 0 ? ' ' + money(s.remaining) + ' left.' : ''))
+          : L('لم تُسجل أي مصروفات اليوم حتى الآن.', 'No spending recorded today yet.'));
     }
     if (n.weekly && now.getDay() === 6) {
       var weekStart = addDays(startOfDay(now), -6), wsum = 0, wcount = 0;
       state.txns.forEach(function (t) { var d = new Date(t.date); if (isSpend(t) && d >= weekStart && d <= now) { wsum += amt(t, base); wcount++; } });
-      push('weekly-' + dayKey(now), at(now, 20), 'ملخص الأسبوع', 'صرفت ' + money(wsum) + ' في ' + wcount + ' حركة خلال سبعة أيام.' + (s.budget > 0 ? ' صحتك المالية ' + s.health.score + ' من 100.' : ''));
+      push('weekly-' + dayKey(now), at(now, 20), L('ملخص الأسبوع', 'Weekly summary'), L('صرفت ' + money(wsum) + ' في ' + wcount + ' حركة خلال سبعة أيام.' + (s.budget > 0 ? ' صحتك المالية ' + s.health.score + ' من 100.' : ''), 'Spent ' + money(wsum) + ' in ' + wcount + ' transactions over seven days.' + (s.budget > 0 ? ' Financial health ' + s.health.score + '/100.' : '')));
     }
     if (n.recurring) {
       fixedStatus(state, now).forEach(function (f) {
         if (f.status === 'paid' && f.every === 1) return;
         var due = new Date(f.due);
         var notifyAt = addDays(startOfDay(due), -2); notifyAt.setHours(10, 0, 0, 0);
-        push('fixed-' + f.id + '-' + dayKey(due), notifyAt, 'التزام ثابت بعد يومين', f.name + ': ' + money(f.amount) + '.');
+        push('fixed-' + f.id + '-' + dayKey(due), notifyAt, L('التزام ثابت بعد يومين', 'Fixed commitment in two days'), f.name + ': ' + money(f.amount) + '.');
       });
       recurring(state, now).forEach(function (r) {
         var notifyAt = addDays(startOfDay(r.nextDue), -2); notifyAt.setHours(10, 0, 0, 0);
-        push('rec-' + r.key.replace(/\s+/g, '_') + '-' + dayKey(r.nextDue), notifyAt, 'دفعة متوقعة بعد يومين', r.merchant + ': نحو ' + money(r.amount) + '.');
+        push('rec-' + r.key.replace(/\s+/g, '_') + '-' + dayKey(r.nextDue), notifyAt, L('دفعة متوقعة بعد يومين', 'Expected payment in two days'), r.merchant + L(': نحو ', ': about ') + money(r.amount) + '.');
       });
     }
     return out;
@@ -994,6 +1031,8 @@
   // الإيجار والجمعية والقرض ورسوم المدرسة وغيرها: يُخصم نصيبها الشهري من الدخل عند حساب الميزانية،
   // ولا تُحسب ضمن المصروفات اليومية. every = كل كم شهرا تُدفع (1، 3، 6، 12).
   var EVERY = { 1: 'شهري', 3: 'كل 3 أشهر', 6: 'كل فصل دراسي (6 أشهر)', 12: 'سنوي' };
+  var EVERY_EN = { 1: 'Monthly', 3: 'Every 3 months', 6: 'Every term (6 months)', 12: 'Yearly' };
+  function everyName(k) { return (LANG === 'en' ? EVERY_EN : EVERY)[k] || ''; }
 
   function isSpend(t) { return t.type === 'debit' && !t.fixed; }
   function everyOf(f) { var e = +f.every || 1; return EVERY[e] ? e : 1; }
@@ -1065,6 +1104,7 @@
 
   // حالة كل التزام: دُفع، أو مستحق (أو متأخر)، أو قادم
   function fixedStatus(state, now) {
+    useLang(state);
     now = now ? new Date(now) : new Date();
     var base = state.settings.currency;
     return state.settings.fixed.map(function (f) {
@@ -1076,7 +1116,7 @@
       else { status = 'upcoming'; dueDate = cyc.next; }
       if (status === 'due' && everyOf(f) > 1 && daysBetween(now, cyc.due) > 31) status = 'upcoming';
       return {
-        id: f.id, name: f.name, amount: +f.amount || 0, every: everyOf(f), everyLabel: EVERY[everyOf(f)],
+        id: f.id, name: f.name, amount: +f.amount || 0, every: everyOf(f), everyLabel: everyName(everyOf(f)),
         monthly: monthlyShare(f), day: +f.day || null, dueMonth: +f.dueMonth || null, match: f.match || '',
         status: status, due: dueDate.toISOString(), paid: !!paid,
         paidAmount: paid ? amt(paid, base) : 0, paidDate: paid ? paid.date : null, paidTxnId: paid ? paid.id : null
@@ -1090,7 +1130,7 @@
   }
 
   function cleanFixed(f, src) {
-    if (src.name !== undefined) f.name = String(src.name || 'التزام').slice(0, 40);
+    if (src.name !== undefined) f.name = String(src.name || L('التزام', 'Commitment')).slice(0, 40);
     if (src.amount !== undefined) f.amount = +src.amount || 0;
     if (src.day !== undefined) f.day = Math.max(0, Math.min(31, +src.day || 0)) || null;
     if (src.every !== undefined) f.every = EVERY[+src.every] ? +src.every : 1;
@@ -1099,7 +1139,7 @@
     return f;
   }
   function addFixed(state, src) {
-    var f = cleanFixed({ id: newId(), name: 'التزام', amount: 0, day: null, every: 1, dueMonth: null, match: '' }, src);
+    var f = cleanFixed({ id: newId(), name: L('التزام', 'Commitment'), amount: 0, day: null, every: 1, dueMonth: null, match: '' }, src);
     state.settings.fixed.push(f);
     return f;
   }
@@ -1115,7 +1155,7 @@
 
   // ---------------------------------------------------------------- الأهداف
   function addGoal(state, g) {
-    var goal = { id: newId(), name: String(g.name || 'هدف').slice(0, 40), target: +g.target || 0, saved: +g.saved || 0, created: new Date().toISOString() };
+    var goal = { id: newId(), name: String(g.name || L('هدف', 'Goal')).slice(0, 40), target: +g.target || 0, saved: +g.saved || 0, created: new Date().toISOString() };
     state.goals.push(goal);
     return goal;
   }
@@ -1134,7 +1174,7 @@
   function importBackup(json) {
     var o = typeof json === 'string' ? JSON.parse(json) : json;
     var s = o && o.app === 'mezania' ? o.state : o;
-    if (!s || !Array.isArray(s.txns) || !s.settings) throw new Error('ليس ملف نسخة احتياطية من ميزانيتي');
+    if (!s || !Array.isArray(s.txns) || !s.settings) throw new Error(L('ليس ملف نسخة احتياطية من ميزانيتي', 'Not a Mezania backup file'));
     return migrate(s);
   }
 
@@ -1161,14 +1201,17 @@
 
   function describeResult(state, r) {
     var base = state.settings.currency;
-    var reasons = { otp: 'رمز تحقق', declined: 'عملية مرفوضة', promo: 'رسالة عرض', reminder: 'تذكير', balance_only: 'رسالة رصيد فقط', phone_sender: 'مرسلها رقم هاتف', not_transaction: 'ليست حركة', no_amount: 'لم يُعثر على مبلغ', empty: 'رسالة فارغة' };
-    if (r.status === 'ignored') return 'تُجوهلت: ' + (reasons[r.reason] || r.reason);
-    if (r.status === 'duplicate') return 'الرسالة مضافة من قبل';
-    var t = r.txn, m = formatMoney(amt(t, base), base);
-    if (r.status === 'merged') return 'دُمجت مع حركة ' + m + ' الموجودة';
-    if (r.status === 'linked') return 'رُبطت بالحركة المسجلة ' + m;
-    if (t.fixed) return 'أضيف التزام ثابت ' + m + (fixedName(state, t) ? ' (' + fixedName(state, t) + ')' : '') + '، ولا يُحسب من المصروفات';
-    return 'أضيف ' + (t.type === 'debit' ? 'خصم ' : 'إيداع ') + m + (t.merchant ? ' من ' + t.merchant : '');
+    useLang(state);
+    var reasons = LANG === 'en'
+      ? { otp: 'verification code', declined: 'declined transaction', promo: 'promotional message', reminder: 'reminder', balance_only: 'balance-only message', phone_sender: 'sent from a phone number', not_transaction: 'not a transaction', no_amount: 'no amount found', empty: 'empty message' }
+      : { otp: 'رمز تحقق', declined: 'عملية مرفوضة', promo: 'رسالة عرض', reminder: 'تذكير', balance_only: 'رسالة رصيد فقط', phone_sender: 'مرسلها رقم هاتف', not_transaction: 'ليست حركة', no_amount: 'لم يُعثر على مبلغ', empty: 'رسالة فارغة' };
+    if (r.status === 'ignored') return L('تُجوهلت: ', 'Ignored: ') + (reasons[r.reason] || r.reason);
+    if (r.status === 'duplicate') return L('الرسالة مضافة من قبل', 'Message already added');
+    var t = r.txn, m = formatMoney(amt(t, base), base), fx = fixedName(state, t);
+    if (r.status === 'merged') return L('دُمجت مع حركة ' + m + ' الموجودة', 'Merged with the existing ' + m + ' transaction');
+    if (r.status === 'linked') return L('رُبطت بالحركة المسجلة ' + m, 'Linked to the recorded ' + m + ' transaction');
+    if (t.fixed) return L('أضيف التزام ثابت ' + m + (fx ? ' (' + fx + ')' : '') + '، ولا يُحسب من المصروفات', 'Added fixed commitment ' + m + (fx ? ' (' + fx + ')' : '') + ', not counted as spending');
+    return L('أضيف ' + (t.type === 'debit' ? 'خصم ' : 'إيداع ') + m + (t.merchant ? ' من ' + t.merchant : ''), 'Added ' + (t.type === 'debit' ? 'debit ' : 'credit ') + m + (t.merchant ? ' from ' + t.merchant : ''));
   }
 
   function planJSON(stateJson, nowIso) {
@@ -1179,7 +1222,7 @@
   function receiptJSON(text, base) { return JSON.stringify(parseReceipt(text, { base: base || 'OMR' })); }
 
   return {
-    VERSION: VERSION, CURRENCIES: CURRENCIES, CATEGORIES: CATEGORIES, CAT: CAT, AR_MONTHS: AR_MONTHS,
+    VERSION: VERSION, CURRENCIES: CURRENCIES, CATEGORIES: CATEGORIES, CAT: CAT, AR_MONTHS: AR_MONTHS, EN_MONTHS: EN_MONTHS, months: months, setLang: setLang, L: L, curShort: curShort, curName: curName, everyName: everyName,
     convert: convert, formatMoney: formatMoney, round: round, normalize: normalize,
     parseSms: parseSms, parseReceipt: parseReceipt, makeStabilizer: makeStabilizer, guessCategory: guessCategory, guessSub: guessSub, subName: subName,
     periodOf: periodOf, dayKey: dayKey, startOfDay: startOfDay, addDays: addDays,
