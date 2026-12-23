@@ -122,7 +122,7 @@ scripts/           الخادم المحلي، وفحص عدم الاتصال، 
 
 ## التطوير
 ```
-node --test tests/
+node --test tests/core.test.js
 node scripts/check-offline.mjs
 node scripts/serve.mjs
 ```
