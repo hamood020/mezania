@@ -431,3 +431,12 @@ test('رسالة تحويل بالجوال (You have sent OMR … to) خصم ت�
   assert.equal(inn.txn.category, 'income_transfer');
   assert.equal(inn.txn.merchant, 'AHMED…SAID');
 });
+
+test('تحويل وارد بصيغة «from NAME in your a/c» يقرأ اسم المرسل', () => {
+  const s = fresh();
+  const r = C.ingestSms(s, { text: 'Dear Customer, You have received OMR 0.100 from KHALID MOHSIN ZAHRAN in your a/c 0366XXXXXXXX0011 using Mobile Payment services . Txn Id NBOM0123456789. Avl Bal OMR 775.281.', sender: 'bank muscat', receivedAt: at(15, 7) }, NOW);
+  assert.equal(r.txn.type, 'credit');
+  assert.equal(r.txn.amount, 0.1);
+  assert.equal(r.txn.merchant, 'KHALID MOHSIN ZAHRAN');
+  assert.equal(r.txn.category, 'income_transfer');
+});
