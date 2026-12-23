@@ -409,86 +409,66 @@
   }
 
   // ------------------------------------------------------------ شرح أتمتة الاختصارات بالصور
-  // رسوم مبسطة لشاشات تطبيق «الاختصارات»، وعلى كل شاشة إطار وإصبع يبين أين تضغط.
   function tl(ar, en_) { return en() ? en_ : ar; }
+  // شاشات تطبيق «الاختصارات» في iOS 27 مرسومة بالإنجليزية كما تظهر على الجهاز.
+  // كل بطاقة أسطر من كلمات: '' عادية، 'b' زرقاء مضبوطة، 'f' باهتة أي فارغة. hl: السطر الذي يُضغط.
   var GUIDE = [
-    { t: ['افتح تطبيق «الاختصارات» واضغط «الأتمتة» في الأسفل.', 'Open the Shortcuts app and tap Automation at the bottom.'],
-      title: ['الاختصارات', 'Shortcuts'], tabs: [['الاختصارات', 'Shortcuts'], ['الأتمتة', 'Automation'], ['المعرض', 'Gallery']], tabHl: 1,
-      rows: [[['اختصاراتي', 'My shortcuts']]] },
-    { t: ['اضغط + في الأعلى، أو «أتمتة جديدة».', 'Tap + at the top, or New Automation.'],
-      title: ['الأتمتة', 'Automation'], plus: true, rows: [[['أتمتة جديدة', 'New Automation'], 0, 1]] },
-    { t: ['انزل في القائمة واختر «الرسالة».', 'Scroll down and choose Message.'],
-      title: ['أتمتة جديدة', 'New Automation'], rows: [[['الوقت من اليوم', 'Time of Day']], [['المنبه', 'Alarm']], [['البريد', 'Email']], [['الرسالة', 'Message'], 1], [['Wi‑Fi', 'Wi‑Fi']]] },
-    { t: ['اضغط «الرسالة تحتوي على» واكتب OMR. لا تختر «المرسل»، لأنه يتطلب أن يكون البنك في جهات الاتصال.', 'Tap Message Contains and type OMR. Skip Sender: it needs the bank saved in your contacts.'],
-      title: ['الرسالة', 'Message'], rows: [[['المرسل', 'Sender'], 0, 0, ['اختيار', 'Choose']], [['الرسالة تحتوي على', 'Message Contains'], 1, 0, ['OMR', 'OMR']]] },
-    { t: ['اختر «التشغيل فورا»، وأطفئ «الإشعار عند التشغيل»، ثم اضغط «التالي».', 'Choose Run Immediately, turn off Notify When Run, then tap Next.'],
-      title: ['الرسالة', 'Message'], next: ['التالي', 'Next'],
-      rows: [[['التشغيل بعد التأكيد', 'Run After Confirmation'], 0, 0, 'radio'], [['التشغيل فورا', 'Run Immediately'], 1, 0, 'radio-on'], [['الإشعار عند التشغيل', 'Notify When Run'], 0, 0, 'toggle-off']] },
-    { t: ['اختر «أتمتة جديدة فارغة».', 'Choose New Blank Automation.'],
-      title: ['عند وصول رسالة', 'When I get a message'], rows: [[['أتمتة جديدة فارغة', 'New Blank Automation'], 1], [['اقتراحات', 'Suggestions'], 0, 0, 0, 1]] },
-    { t: ['اضغط «إضافة إجراء»، وابحث عن «ميزانيتي»، واختر «إضافة رسالة بنك».', 'Tap Add Action, search for Mezania, and choose Add Bank Message.'],
-      title: ['', ''], search: ['ميزانيتي', 'Mezania'], rows: [[['إضافة رسالة بنك', 'Add Bank Message'], 1, 0, 0, 0, 'app']] },
-    { t: ['اضغط كلمة «الرسالة» الزرقاء في الإجراء، واختر «إدخال الاختصار».', 'Tap the blue word Message in the action and choose Shortcut Input.'],
-      title: ['', ''], action: [['أضف ', 'Add '], ['الرسالة', 'Message'], [' إلى ميزانيتي', ' to Mezania']], menu: [['إدخال الاختصار', 'Shortcut Input']] },
-    { t: ['اضغط «إدخال الاختصار» مرة ثانية واختر «المحتوى»، ثم اضغط «تم». انتهيت.', 'Tap Shortcut Input again, choose Content, then tap Done. That\'s it.'],
-      title: ['', ''], done: ['تم', 'Done'], action: [['أضف ', 'Add '], ['المحتوى', 'Content'], [' إلى ميزانيتي', ' to Mezania']], menu: [['المحتوى', 'Content'], ['المرسل', 'Sender']] }
+    { t: ['افتح تطبيق «الاختصارات» (Shortcuts)، ثم تبويب Automation، واضغط + لإنشاء أتمتة جديدة.', 'Open the Shortcuts app, go to the Automation tab and tap + to create a new automation.'],
+      title: 'Automation', plus: true, cards: [{ lines: [[['New Automation', 'b']]] }] },
+    { t: ['من القائمة اختر Message.', 'From the list, choose Message.'],
+      title: 'New Automation', cards: [{ lines: [[['Time of Day', '']]] }, { lines: [[['Email', '']]] }, { lines: [[['💬 Message', '']]], hl: 0 }, { lines: [[['Wi‑Fi', '']]] }] },
+    { t: ['اضغط Add Filter واختر Message contains، ثم اكتب OMR. لا تختر المرسل.', 'Tap Add Filter, choose Message contains and type OMR. Don\'t pick a sender.'],
+      cards: [{ lines: [[['💬 When I receive a message', '']], [['where', '']], [['Message', 'b'], ['contains', ''], ['OMR', 'b']], [['⊕ Add Filter', 'b']]], hl: 2 }] },
+    { t: ['من مربع البحث في الأسفل اكتب Mezania، واختر Add Bank Message.', 'In the search box at the bottom type Mezania, then choose Add Bank Message.'],
+      search: 'Mezania', cards: [{ lines: [[['💬 When I receive a message', '']], [['Message', 'b'], ['contains', ''], ['OMR', 'b']]] }, { lines: [[['◎ Add Bank Message', '']]], hl: 0, result: true }] },
+    { t: ['مهم: كلمة Message في «Add Message to Mezania» تظهر باهتة، أي فارغة. اضغطها.', 'Important: the word Message in "Add Message to Mezania" is faded, meaning empty. Tap it.'],
+      cards: [{ lines: [[['💬 When I receive a message', '']], [['Message', 'b'], ['contains', ''], ['OMR', 'b']]] }, { lines: [[['◎ Add', ''], ['Message', 'f'], ['to', '']], [['Mezania', '']]], hl: 0, tok: 1 }] },
+    { t: ['اختر Message، أي الرسالة القادمة من الشرط. يجب أن تصبح الكلمة زرقاء واضحة.', 'Choose Message, the message from the trigger. The word must turn solid blue.'],
+      cards: [{ lines: [[['◎ Add', ''], ['Message', 'b'], ['to', '']], [['Mezania', '']]] }], menu: ['Message', 'Shortcut Input'] },
+    { t: ['ارجع بالسهم أعلى اليسار لتحفظ. للتجربة حوّل مبلغا صغيرا لنفسك، وستظهر الرسالة في «آخر الرسائل الواصلة» أعلى هذه الصفحة بعلامة ✓.', 'Go back with the arrow at the top left to save. To test, send yourself a small amount; it shows in "Latest messages" at the top of this page with a ✓.'],
+      back: true, cards: [{ lines: [[['💬 When I receive a message', '']], [['Message', 'b'], ['contains', ''], ['OMR', 'b']]] }, { lines: [[['◎ Add', ''], ['Message', 'b'], ['to', '']], [['Mezania', '']]] }] }
   ];
 
   function guideScreen(g) {
-    var W = 200, H = 260, rtl = !en(), L = function (p) { return tl(p[0], p[1]); };
-    var X = function (x) { return rtl ? W - x : x; }, A = rtl ? 'end' : 'start', B = rtl ? 'start' : 'end';
+    var W = 200, H = 270, cw = function (s) { return s.length * 6.2 + 10; };
     var out = '<svg class="gshot" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
       '<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" rx="22" fill="var(--g-bg)" stroke="var(--g-frame)" stroke-width="2"/>' +
       '<rect x="74" y="8" width="52" height="12" rx="6" fill="var(--g-frame)"/>';
     var hl = null;
-    if (g.plus) { out += '<text x="' + X(178) + '" y="44" font-size="20" fill="#0a84ff" text-anchor="middle">+</text>'; hl = { x: rtl ? 8 : W - 40, y: 26, w: 32, h: 26 }; }
-    if (g.next) { out += '<text x="' + X(180) + '" y="42" font-size="11" fill="#0a84ff" text-anchor="' + B + '">' + esc(L(g.next)) + '</text>'; }
-    if (g.done) { out += '<text x="' + X(180) + '" y="42" font-size="11" fill="#0a84ff" font-weight="600" text-anchor="' + B + '">' + esc(L(g.done)) + '</text>'; hl = { x: rtl ? 8 : W - 52, y: 28, w: 44, h: 22 }; }
-    if (L(g.title)) out += '<text x="' + X(16) + '" y="' + (g.plus || g.next || g.done ? 72 : 52) + '" font-size="17" font-weight="700" fill="var(--ink)" text-anchor="' + A + '">' + esc(L(g.title)) + '</text>';
-    var y = g.plus || g.next ? 88 : 68;
-    if (g.search) {
-      out += '<rect x="12" y="' + (y - 14) + '" width="176" height="24" rx="8" fill="var(--g-row)"/><text x="' + X(24) + '" y="' + (y + 2) + '" font-size="11" fill="var(--ink)" text-anchor="' + A + '">🔍 ' + esc(L(g.search)) + '</text>';
-      y += 26;
-    }
-    (g.rows || []).forEach(function (r) {
-      var h = 30;
-      out += '<rect x="12" y="' + y + '" width="176" height="' + h + '" rx="8" fill="var(--g-row)"/>';
-      var tx = r[5] === 'app' ? 44 : r[3] === 'radio' || r[3] === 'radio-on' ? 36 : 22;
-      if (r[5] === 'app') out += '<rect x="' + (rtl ? W - 40 : 20) + '" y="' + (y + 6) + '" width="18" height="18" rx="5" fill="#185fa5"/><circle cx="' + X(29) + '" cy="' + (y + 15) + '" r="5" fill="none" stroke="#fff" stroke-width="2"/>';
-      if (r[3] === 'radio' || r[3] === 'radio-on') out += '<circle cx="' + X(24) + '" cy="' + (y + 15) + '" r="6" fill="' + (r[3] === 'radio-on' ? '#0a84ff' : 'none') + '" stroke="' + (r[3] === 'radio-on' ? '#0a84ff' : 'var(--muted)') + '" stroke-width="1.5"/>' + (r[3] === 'radio-on' ? '<path d="M' + (X(24) - 3) + ' ' + (y + 15) + 'l2 2 4-4" stroke="#fff" stroke-width="1.6" fill="none"/>' : '');
-      out += '<text x="' + X(tx) + '" y="' + (y + 19) + '" font-size="11" fill="' + (r[2] ? '#0a84ff' : 'var(--ink)') + '" text-anchor="' + A + '"' + (r[4] ? ' opacity=".45"' : '') + '>' + esc(L(r[0])) + '</text>';
-      if (Array.isArray(r[3])) out += '<text x="' + X(178) + '" y="' + (y + 19) + '" font-size="11" fill="var(--muted)" text-anchor="' + B + '">' + esc(L(r[3])) + '</text>';
-      if (r[3] === 'toggle-off') out += '<rect x="' + (rtl ? 18 : W - 50) + '" y="' + (y + 7) + '" width="32" height="16" rx="8" fill="var(--g-frame)"/><circle cx="' + (rtl ? 42 : W - 42) + '" cy="' + (y + 15) + '" r="6" fill="#fff"/>';
-      if (r[1]) hl = { x: 10, y: y - 2, w: 180, h: h + 4 };
+    // شريط علوي: رجوع، العنوان، +
+    out += '<circle cx="24" cy="40" r="11" fill="var(--g-row)"/><path d="M26 35l-5 5 5 5" stroke="var(--ink)" stroke-width="1.8" fill="none"/>';
+    if (g.back) hl = { x: 10, y: 26, w: 28, h: 28 };
+    if (g.plus) { out += '<text x="178" y="46" font-size="20" fill="#0a84ff" text-anchor="middle">+</text>'; hl = { x: 162, y: 26, w: 32, h: 28 }; }
+    var y = 62;
+    if (g.title) { out += '<text x="16" y="' + (y + 12) + '" font-size="16" font-weight="700" fill="var(--ink)">' + esc(g.title) + '</text>'; y += 24; }
+    g.cards.forEach(function (c) {
+      var lh = 19, h = c.lines.length * lh + 12;
+      out += '<rect x="10" y="' + y + '" width="180" height="' + h + '" rx="12" fill="var(--g-row)"/>';
+      c.lines.forEach(function (line, li) {
+        var x = 18, ty = y + 6 + li * lh;
+        line.forEach(function (tk, ti) {
+          var w = cw(tk[0]);
+          if (tk[1]) out += '<rect x="' + (x - 3) + '" y="' + (ty + 1) + '" width="' + w + '" height="16" rx="5" fill="#0a84ff" opacity=".14"/>';
+          out += '<text x="' + (tk[1] ? x + 2 : x) + '" y="' + (ty + 13) + '" font-size="11" fill="' + (tk[1] ? '#0a84ff' : 'var(--ink)') + '"' + (tk[1] === 'f' ? ' opacity=".45"' : '') + '>' + esc(tk[0]) + '</text>';
+          if (c.hl === li && c.tok === ti) hl = { x: x - 6, y: ty - 2, w: w + 6, h: 22 };
+          x += w + 4;
+        });
+        if (c.hl === li && c.tok == null) hl = { x: 8, y: ty - 1, w: 184, h: lh + 2 };
+      });
       y += h + 8;
     });
-    if (g.action) {
-      out += '<rect x="12" y="' + y + '" width="176" height="40" rx="10" fill="var(--g-row)"/>';
-      var a = g.action, tok = L(a[1]);
-      out += '<text x="' + X(22) + '" y="' + (y + 24) + '" font-size="11" fill="var(--ink)" text-anchor="' + A + '">' + esc(L(a[0])) + '<tspan fill="#0a84ff" font-weight="700">' + esc(tok) + '</tspan>' + esc(L(a[2])) + '</text>';
-      hl = { x: 10, y: y - 2, w: 180, h: 44 };
-      y += 50;
-      if (g.menu) {
-        out += '<rect x="40" y="' + y + '" width="148" height="' + (g.menu.length * 26 + 8) + '" rx="10" fill="var(--card)" stroke="var(--g-frame)"/>';
-        g.menu.forEach(function (m, k) {
-          out += '<text x="' + X(52) + '" y="' + (y + 21 + k * 26) + '" font-size="11" fill="' + (k === 0 ? '#0a84ff' : 'var(--ink)') + '" font-weight="' + (k === 0 ? 700 : 400) + '" text-anchor="' + A + '">' + esc(L(m)) + '</text>';
-        });
-        hl = { x: 38, y: y + 2, w: 152, h: 28 };
-      }
+    if (g.menu) {
+      out += '<rect x="50" y="' + y + '" width="130" height="' + (g.menu.length * 24 + 8) + '" rx="10" fill="var(--card)" stroke="var(--g-frame)"/>';
+      g.menu.forEach(function (m, k) { out += '<text x="62" y="' + (y + 21 + k * 24) + '" font-size="11" fill="' + (k ? 'var(--ink)' : '#0a84ff') + '" font-weight="' + (k ? 400 : 700) + '">' + esc(m) + '</text>'; });
+      hl = { x: 48, y: y + 2, w: 134, h: 26 };
     }
-    if (g.tabs) {
-      out += '<line x1="2" y1="' + (H - 44) + '" x2="' + (W - 2) + '" y2="' + (H - 44) + '" stroke="var(--g-frame)"/>';
-      g.tabs.forEach(function (tb, k) {
-        var cx = rtl ? W - (40 + k * 60) : 40 + k * 60;
-        out += '<circle cx="' + cx + '" cy="' + (H - 30) + '" r="6" fill="' + (k === g.tabHl ? '#0a84ff' : 'var(--muted)') + '" opacity="' + (k === g.tabHl ? 1 : .5) + '"/>' +
-          '<text x="' + cx + '" y="' + (H - 12) + '" font-size="9.5" text-anchor="middle" fill="' + (k === g.tabHl ? '#0a84ff' : 'var(--muted)') + '">' + esc(L(tb)) + '</text>';
-        if (k === g.tabHl) hl = { x: cx - 30, y: H - 42, w: 60, h: 38 };
-      });
+    if (g.search) {
+      out += '<rect x="10" y="' + (H - 40) + '" width="180" height="26" rx="13" fill="var(--g-row)"/><text x="22" y="' + (H - 23) + '" font-size="11" fill="var(--ink)">🔍 ' + esc(g.search) + '</text>';
     }
     if (hl) {
-      out += '<rect class="ghl" x="' + hl.x + '" y="' + hl.y + '" width="' + hl.w + '" height="' + hl.h + '" rx="10" fill="none" stroke="#ff9f0a" stroke-width="2.5"/>';
-      var fx = hl.x + hl.w * (rtl ? 0.3 : 0.7), fy = hl.y + hl.h * 0.7;
-      out += '<g class="gtap"><circle cx="' + fx + '" cy="' + fy + '" r="11" fill="#ff9f0a" opacity=".35"/><circle cx="' + fx + '" cy="' + fy + '" r="5" fill="#ff9f0a"/></g>';
+      out += '<rect class="ghl" x="' + hl.x + '" y="' + hl.y + '" width="' + hl.w + '" height="' + hl.h + '" rx="9" fill="none" stroke="#ff9f0a" stroke-width="2.5"/>';
+      var fx = hl.x + hl.w * 0.7, fy = hl.y + hl.h * 0.75;
+      out += '<g class="gtap"><circle cx="' + fx + '" cy="' + fy + '" r="10" fill="#ff9f0a" opacity=".35"/><circle cx="' + fx + '" cy="' + fy + '" r="4.5" fill="#ff9f0a"/></g>';
     }
     return out + '</svg>';
   }
@@ -496,7 +476,7 @@
   function shortcutGuide() {
     return '<div class="guide" id="guide">' + GUIDE.map(function (g, i) {
       return '<div class="gstep"><div class="gnum">' + (i + 1) + ' / ' + GUIDE.length + '</div>' + guideScreen(g) + '<p>' + esc(tl(g.t[0], g.t[1])) + '</p></div>';
-    }).join('') + '</div><p class="small muted" style="margin:6px 0 10px">' + esc(tl('اسحب لترى الخطوة التالية. الرسوم توضيحية وقد يختلف شكل الشاشات قليلا حسب نسخة iOS.', 'Swipe for the next step. Drawings are illustrative; screens may look slightly different on your iOS version.')) + '</p>';
+    }).join('') + '</div><p class="small muted" style="margin:6px 0 10px">' + esc(tl('اسحب لترى الخطوة التالية. الرسوم على شكل iOS 27 بالإنجليزية كما تظهر في الآيفون، وقد تختلف قليلا في غيره.', 'Swipe for the next step. Drawings follow iOS 27 in English; other versions may look slightly different.')) + '</p>';
   }
 
   function inboxCard() {
@@ -513,12 +493,29 @@
     return d.getDate() + ' ' + mShort(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
+  var TROUBLE = [
+    ['«تُجوهلت: رسالة فارغة»', 'كلمة Message في «Add Message to Mezania» باهتة، أي لم تُربط. اضغطها واختر Message (الخطوتان 5 و6).',
+     '"Ignored: empty message"', 'The word Message in "Add Message to Mezania" is faded, so nothing is linked. Tap it and choose Message (steps 5 and 6).'],
+    ['تصل رسالة البنك ولا يظهر شيء هنا', 'الأتمتة لم تعمل: تأكد أن الشرط «Message contains OMR» وأن الأتمتة مفعلة، وأن رسالة البنك فيها OMR فعلا.',
+     'A bank message arrives but nothing shows here', 'The automation didn\'t run: check the filter is "Message contains OMR", the automation is on, and the bank message really contains OMR.'],
+    ['يظهر إشعار «Running ميزانيتي» مع كل رسالة', 'هذا إشعار تطبيق الاختصارات. أطفئه من إعدادات الأتمتة إن وُجد خيار Notify When Run، أو من إعدادات الآيفون ← الإشعارات ← Shortcuts.',
+     'A "Running Mezania" notification appears each time', 'That\'s the Shortcuts app. Turn off Notify When Run in the automation if offered, or in iPhone Settings → Notifications → Shortcuts.'],
+    ['حوّلت مالا بين حساباتي فحُسب دخلا أو مصروفا', 'افتح الحركة واحذفها، فالتحويل بين حساباتك ليس دخلا ولا مصروفا.',
+     'Moving money between my accounts counted as income or spending', 'Open the transaction and delete it: moving money between your own accounts is neither.']
+  ];
+  function troubleCard() {
+    return '<div class="card"><b style="display:block;margin-bottom:6px">' + esc(tl('مشاكل شائعة وحلولها', 'Common problems')) + '</b>' + TROUBLE.map(function (x) {
+      return '<div class="inbox"><div class="small" style="font-weight:600">' + esc(tl(x[0], x[2])) + '</div><div class="small muted" style="margin-top:3px">' + esc(tl(x[1], x[3])) + '</div></div>';
+    }).join('') + '</div>';
+  }
+
   function viewShortcut() {
     var h = header({ title: T('إعداد الاختصار'), short: true, left: T('<button class="ib" data-go="settings" aria-label="رجوع">') + icon('back') + '</button>' });
     h += '<div class="body" style="margin-top:14px">' + inboxCard();
     h += T('<div class="card"><b>رسائل البنك تلقائيا</b><p class="small muted">الآيفون لا يسمح للتطبيقات بقراءة الرسائل، فنستعمل أتمتة في تطبيق «الاختصارات» تمرر رسالة البنك إلى ميزانيتي عند وصولها. تضبطها مرة واحدة فقط:</p>') +
       shortcutGuide() +
       T('<button class="btn ghost" id="s-shortcuts">فتح الاختصارات</button><button class="btn ghost" id="s-paste">تجربة: الصق رسالة بنك</button></div>');
+    h += troubleCard();
     return h + '</div>';
   }
 
