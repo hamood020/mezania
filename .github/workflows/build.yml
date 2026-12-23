@@ -27,7 +27,7 @@ jobs:
 
   ios:
     needs: test
-    runs-on: macos-15
+    runs-on: macos-15-intel   # أجهزة M في GitHub مزدحمة وتلغي البناء بعد انتظار 15 دقيقة
     steps:
       - uses: actions/checkout@v5
       - name: الأدوات
