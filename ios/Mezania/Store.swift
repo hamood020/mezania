@@ -1,0 +1,91 @@
+import Foundation
+
+/// حفظ البيانات في ملف واحد داخل التطبيق.
+/// الواجهة والاختصار يكتبان الملف نفسه، فيُرفض أي حفظ مبني على نسخة قديمة (رقم rev).
+final class Store {
+    static let shared = Store()
+
+    enum SaveResult {
+        case ok
+        case conflict(String?)
+    }
+
+    struct IngestOutcome {
+        var message: String
+        var changed: Bool
+    }
+
+    private let queue = DispatchQueue(label: "om.mezania.store")
+
+    private var url: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("state.json")
+    }
+
+    func load() -> String? {
+        queue.sync { readDisk() }
+    }
+
+    func save(_ json: String, rev: Int) -> SaveResult {
+        queue.sync {
+            let disk = readDisk()
+            let diskRev = disk.flatMap(Store.rev(of:)) ?? 0
+            guard rev == diskRev + 1 else { return .conflict(disk) }
+            writeDisk(json)
+            return .ok
+        }
+    }
+
+    /// رسالة بنك وصلت عبر الاختصار: تُقرأ وتُحفظ وتُنبَّه دون فتح التطبيق
+    func ingest(text: String, sender: String?) -> IngestOutcome {
+        var outcome = IngestOutcome(message: "تعذرت قراءة الرسالة", changed: false)
+        var notifications: [[String: Any]] = []
+        var plan: [[String: Any]] = []
+        var newState: String?
+
+        queue.sync {
+            let disk = readDisk()
+            guard let r = Engine.shared.processSms(stateJson: disk, text: text, sender: sender, receivedAt: Date()) else { return }
+            outcome.message = r["message"] as? String ?? outcome.message
+            notifications = r["notifications"] as? [[String: Any]] ?? []
+            plan = r["plan"] as? [[String: Any]] ?? []
+            if r["changed"] as? Bool == true,
+               let state = r["state"],
+               let data = try? JSONSerialization.data(withJSONObject: state),
+               let json = String(data: data, encoding: .utf8) {
+                writeDisk(json)
+                newState = json
+                outcome.changed = true
+            }
+        }
+
+        notifications.forEach { Notifier.post($0) }
+        if outcome.changed { Notifier.replacePlan(plan) }
+        if let newState {
+            Task { @MainActor in WebBridge.shared.sendEvent("stateChanged", newState) }
+        }
+        return outcome
+    }
+
+    // MARK: - الملف
+
+    private func readDisk() -> String? {
+        try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func writeDisk(_ json: String) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // متاح بعد أول فتح للقفل، حتى يعمل الاختصار والهاتف مقفل
+            try Data(json.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            NSLog("Mezania: save failed %@", error.localizedDescription)
+        }
+    }
+
+    static func rev(of json: String) -> Int? {
+        guard let data = json.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (obj["rev"] as? NSNumber)?.intValue
+    }
+}

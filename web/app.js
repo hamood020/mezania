@@ -1,0 +1,756 @@
+/* ميزانيتي — الواجهات والرسوم. كل الحساب في core.js */
+(function () {
+  'use strict';
+  var C = window.Core;
+
+  // ------------------------------------------------------------ الجسر مع Swift
+  var hasNative = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge);
+  function call(method, args) {
+    if (hasNative) return window.webkit.messageHandlers.bridge.postMessage({ method: method, args: args === undefined ? null : args });
+    return Promise.resolve(Mock[method] ? Mock[method](args) : null);
+  }
+
+  // محاكاة للمتصفح: نفس الواجهة دون آيفون
+  var Mock = {
+    loadState: function () { return localStorage.getItem('mezania') || null; },
+    saveState: function (a) {
+      var disk = localStorage.getItem('mezania');
+      var rev = disk ? JSON.parse(disk).rev || 0 : 0;
+      if (a.rev !== rev + 1) return { ok: false, json: disk };
+      localStorage.setItem('mezania', a.json); return { ok: true };
+    },
+    schedule: function (p) { window.__plan = p; return true; },
+    notify: function (n) { toast('🔔 ' + n.title + ' — ' + n.body, 3500); return true; },
+    requestNotifications: function () { return true; },
+    scanLive: function () { return C.parseReceipt('LULU HYPERMARKET\nTAX INVOICE\n' + new Date().toLocaleDateString('en-GB') + '\nSub Total 9.000\nVAT 0.450\nTOTAL 9.450', { base: state.settings.currency }); },
+    pickPhoto: function () { return C.parseReceipt('Cafe Nero\nGrand Total OMR 4.410', { base: state.settings.currency }); },
+    pickPDF: function () { return C.parseReceipt('Omantel\nInvoice\nAmount Due 18.900', { base: state.settings.currency }); },
+    exportBackup: function (a) {
+      var blob = new Blob([a.json], { type: 'application/json' });
+      var u = URL.createObjectURL(blob), el = document.createElement('a');
+      el.href = u; el.download = a.name; el.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      return true;
+    },
+    importBackup: function () { return null; },
+    haptic: function () { return true; },
+    openShortcuts: function () { toast('يفتح تطبيق الاختصارات على الآيفون'); return true; }
+  };
+
+  // ------------------------------------------------------------ الأيقونات
+  var ICONS = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    chart: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+    wallet: '<path d="M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><path d="M3 7l12-4v4"/><path d="M16.5 13.5h.01"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    chev: '<path d="M15 6l-6 6 6 6"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/>',
+    wait: '<path d="M6 3h12M6 21h12"/><path d="M7 3v3l5 6-5 6v3M17 3v3l-5 6 5 6v3"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    inArrow: '<path d="M17 7L7 17M7 9v8h8"/>',
+    outArrow: '<path d="M7 17L17 7M9 7h8v8"/>',
+    back: '<path d="M9 6l6 6-6 6"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>'
+  };
+  function icon(n, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
+
+  // ------------------------------------------------------------ الحالة
+  var state = C.defaultState();
+  var tab = 'home';
+  var txFilter = { q: '', type: 'all' };
+
+  function save(msg) {
+    state.rev = (state.rev || 0) + 1;
+    return call('saveState', { json: JSON.stringify(state), rev: state.rev }).then(function (r) {
+      if (r && r.ok === false) {
+        state = C.migrate(r.json ? JSON.parse(r.json) : null);
+        toast('وصلت حركة جديدة أثناء التعديل. حُدّثت البيانات، فأعد المحاولة.');
+        render();
+        return false;
+      }
+      reschedule();
+      if (msg) toast(msg);
+      return true;
+    });
+  }
+  function reschedule() { call('schedule', C.plan(state, new Date())); }
+  function notifyAll(list) { (list || []).forEach(function (n) { call('notify', n); }); }
+
+  window.onNativeEvent = function (name, data) {
+    if (name === 'stateChanged' && data) { state = C.migrate(JSON.parse(data)); render(); }
+    if (name === 'foreground') { reschedule(); render(); }
+  };
+
+  // ------------------------------------------------------------ أدوات
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function cur() { return state.settings.currency; }
+  function hidden() { return !!state.settings.hideAmounts; }
+  function plain(v, c) { return C.formatMoney(v, c || cur()); }
+  function money(v, c, always) {
+    if (hidden() && !always) return '<span class="num">•••</span>';
+    return '<span class="num">' + esc(plain(v, c)) + '</span>';
+  }
+  function amountOnly(v) {
+    if (hidden()) return '•••';
+    var c = C.CURRENCIES[cur()], n = Math.abs(v || 0).toFixed(c.decimals).split('.');
+    n[0] = n[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (v < 0 ? '-' : '') + n.join('.');
+  }
+  var toastTimer;
+  function toast(msg, ms) {
+    var t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, ms || 2600);
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function mShort(d) { return C.AR_MONTHS[d.getMonth()].slice(0, 3); }
+  function fmtDate(iso, withTime) {
+    var d = new Date(iso);
+    var s = d.getDate() + ' ' + C.AR_MONTHS[d.getMonth()];
+    if (withTime) s += '، ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return s;
+  }
+  function timeOf(iso) { var d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function localInput(iso) { var d = new Date(iso); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function dayLabel(iso) {
+    var k = C.dayKey(iso), today = C.dayKey(new Date()), y = C.dayKey(C.addDays(new Date(), -1));
+    return k === today ? 'اليوم' : k === y ? 'أمس' : fmtDate(iso);
+  }
+  function catOf(id) { return C.CAT[id] || C.CAT.other; }
+  function field(label, inner) { return '<label class="f"><span>' + label + '</span>' + inner + '</label>'; }
+  function range(a, b) { var o = []; for (var i = a; i <= b; i++) o.push(i); return o; }
+  function num(v) { var x = parseFloat(String(v || '').replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace('٫', '.').replace(/,/g, '')); return isNaN(x) ? 0 : x; }
+  function numInput(id, value, ph) { return '<input class="in n" inputmode="decimal" id="' + id + '" value="' + (value || '') + '" placeholder="' + esc(ph || '') + '">'; }
+
+  function inDays(iso) {
+    var n = Math.round((C.startOfDay(iso) - C.startOfDay(new Date())) / 86400000);
+    if (n === 0) return 'اليوم';
+    if (n === 1) return 'غدا';
+    if (n === 2) return 'بعد يومين';
+    if (n > 2) return 'بعد ' + n + (n <= 10 ? ' أيام' : ' يوما');
+    if (n === -1) return 'متأخر يوما';
+    return 'متأخر ' + (-n) + (-n <= 10 ? ' أيام' : ' يوما');
+  }
+
+  // ------------------------------------------------------------ عناصر مشتركة
+  function header(opts) {
+    return '<header class="hdr' + (opts.short ? ' short' : '') + (opts.cls ? ' ' + opts.cls : '') + '"><div class="top">' +
+      (opts.left || '<span style="width:36px"></span>') +
+      '<span class="title">' + opts.title + '</span>' +
+      (opts.right || '<span style="width:36px"></span>') + '</div>' + (opts.body || '') + '</header>';
+  }
+  function eyeBtn() { return '<button class="ib" id="eye" aria-label="' + (hidden() ? 'إظهار المبالغ' : 'إخفاء المبالغ') + '">' + icon(hidden() ? 'eyeOff' : 'eye') + '</button>'; }
+  function gearBtn() { return '<button class="ib" data-go="settings" aria-label="الإعدادات">' + icon('gear') + '</button>'; }
+  function backBtn() { return '<button class="ib" data-go="home" aria-label="رجوع">' + icon('back') + '</button>'; }
+
+  function txItem(t) {
+    var c = catOf(t.category), base = cur();
+    var src = t.source === 'sms' ? 'رسالة' : t.source === 'receipt' ? 'فاتورة' : 'يدوي';
+    var badge = t.fixed ? '<span class="badge">ثابت</span>' : t.linked ? '<span class="badge">مطابقة</span>' : '';
+    var title = t.merchant || (t.fixed && fixedName(t.fixedId)) || c.name;
+    var sub = t.fixed && t.fixedId ? fixedName(t.fixedId) : c.name + (t.sub && C.subName(t.category, t.sub) ? ' · ' + C.subName(t.category, t.sub) : '');
+    var foreign = t.currency !== base && !hidden() ? '<span class="s">' + esc(C.formatMoney(t.amount, t.currency)) + '</span>' : '';
+    return '<div class="item" data-tx="' + esc(t.id) + '"><div class="ic">' + c.icon + '</div><div class="grow">' +
+      '<div class="t">' + esc(title) + badge + '</div><div class="m">' + esc(sub) + ' · ' + src + ' · ' + timeOf(t.date) + '</div></div>' +
+      '<div class="a ' + t.type + '">' + (t.type === 'credit' ? '+' : '') + money(C.amt(t, base)) + foreign + '</div></div>';
+  }
+  function fixedName(id) { var f = state.settings.fixed.find(function (x) { return x.id === id; }); return f ? f.name : ''; }
+
+  function groupedTxns(list) {
+    var h = '', last = null, buf = [], label = '', tot = 0;
+    function flush() { if (buf.length) h += '<div class="day"><span>' + label + '</span>' + (tot ? '<span>' + money(tot) + '</span>' : '') + '</div>' + buf.join(''); }
+    list.forEach(function (t) {
+      var k = C.dayKey(t.date);
+      if (k !== last) { flush(); buf = []; tot = 0; label = dayLabel(t.date); last = k; }
+      buf.push(txItem(t));
+      if (C.isSpend(t)) tot += C.amt(t, cur());
+    });
+    flush();
+    return h;
+  }
+
+  function fixedItem(f) {
+    var d = new Date(f.due);
+    var cls = f.status;
+    var sub = f.status === 'paid' ? 'دُفع ' + fmtDate(f.paidDate) : f.status === 'upcoming' ? 'القادم ' + fmtDate(f.due) : inDays(f.due);
+    var subCls = f.status === 'late' ? 'bad' : f.status === 'due' ? 'warn' : 'muted';
+    var st = f.status === 'paid' ? icon('check', 'st paid') : f.status === 'late' ? icon('alert', 'st late') : f.status === 'due' ? icon('wait', 'st due') : icon('clock', 'st upcoming');
+    var shown = f.status === 'paid' ? new Date(f.paidDate) : d;
+    return '<div class="item" data-fixed="' + esc(f.id) + '"><div class="date ' + cls + '"><b>' + shown.getDate() + '</b><span>' + mShort(shown) + '</span></div>' +
+      '<div class="grow"><div class="t">' + esc(f.name) + '</div><div class="m"><span class="' + subCls + '">' + esc(sub) + '</span> · ' + esc(f.everyLabel) + '</div></div>' +
+      '<div class="a">' + money(f.status === 'paid' ? f.paidAmount : f.amount) + '</div>' +
+      (f.status === 'due' || f.status === 'late' ? '<button class="paybtn" data-pay="' + esc(f.id) + '">تم الدفع</button>' : st) + '</div>';
+  }
+
+  function ring(f) {
+    var r = 30, c = 2 * Math.PI * r, v = Math.min(1, Math.max(0, f));
+    return '<svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + r + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="7"/>' +
+      '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="' + (f > 1 ? '#ffb4a8' : '#fff') + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * v) + ' ' + c + '" transform="rotate(-90 38 38)"/>' +
+      '<text x="38" y="38" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">' + Math.round(f * 100) + '٪</text>' +
+      '<text x="38" y="52" text-anchor="middle" font-size="9.5" fill="#b5d4f4">مصروف</text></svg>';
+  }
+
+  // ------------------------------------------------------------ الرئيسية
+  function viewHome() {
+    var s = C.summary(state, new Date());
+    var noBudget = !(s.budget > 0);
+    var used = s.budget > 0 ? s.spent / s.budget : 0;
+    var elapsed = (s.period.dayIndex + 1) / s.period.days;
+    var pill = noBudget ? '' : used > 1 ? '<span class="pill bad">تجاوزت الميزانية</span>' : used > elapsed + 0.08 ? '<span class="pill warn">أسرع من الخطة</span>' : '<span class="pill">ضمن الخطة</span>';
+    var fixedLeft = s.fixedItems.filter(function (f) { return f.status !== 'paid'; }).reduce(function (a, f) { return a + f.amount; }, 0);
+    var body = '<div class="hero"><div class="grow"><div class="row" style="gap:8px"><span class="k">آمن للصرف</span>' + pill + '</div>' +
+      '<div class="big">' + amountOnly(noBudget ? 0 : s.remaining) + ' <small>' + esc(C.CURRENCIES[cur()].short) + '</small></div>' +
+      '<div class="k">حتى الراتب القادم · بقي ' + s.period.daysLeft + ' يوما</div></div>' + ring(used) + '</div>' +
+      '<div class="chips"><div><span>حد اليوم</span><b>' + amountOnly(Math.max(0, s.todayLeft)) + '</b></div>' +
+      '<div><span>التزامات باقية</span><b>' + (fixedLeft ? '−' : '') + amountOnly(fixedLeft) + '</b></div>' +
+      '<div><span>الادخار</span><b>' + (s.savings ? '−' : '') + amountOnly(s.savings) + '</b></div></div>';
+    var h = header({ cls: 'home', title: C.AR_MONTHS[new Date().getMonth()], left: gearBtn(), right: eyeBtn(), body: body });
+    h += '<div class="pair">' +
+      '<div class="c"><div class="k" style="color:var(--in)">' + icon('inArrow') + 'الدخل</div><div class="v">' + money(s.income) + '</div></div>' +
+      '<div class="c"><div class="k" style="color:var(--out)">' + icon('outArrow') + 'المصروف</div><div class="v">' + money(s.spent) + '</div></div></div>';
+    h += '<div class="body"><form class="quick" id="quick"><input class="in" id="quickText" placeholder="اكتب بسرعة: قهوة 1.5" autocomplete="off"><button class="qb" aria-label="إضافة">' + icon('plus') + '</button></form>';
+    if (noBudget) h += '<div class="empty" style="margin-top:14px">أدخل راتبك ليُحسب المتبقي وحد اليوم.<br><button data-go="budget">حساب الميزانية</button></div>';
+
+    var pending = s.fixedItems.filter(function (f) { return f.status === 'late' || f.status === 'due'; })
+      .sort(function (a, b) { return new Date(a.due) - new Date(b.due); });
+    h += '<div class="sec"><h2>الالتزامات القادمة</h2><button class="more" data-go="budget">الكل</button></div>';
+    if (pending.length) h += pending.slice(0, 2).map(fixedItem).join('');
+    else if (state.settings.fixed.length) h += '<div class="empty">دفعت كل التزامات هذا الشهر ✓</div>';
+    else h += '<div class="empty">أضف الإيجار والجمعية والمدرسة وغيرها لتُخصم من راتبك.<br><button id="fx-add">إضافة التزام</button></div>';
+
+    var recent = state.txns.slice(0, 6);
+    h += '<div class="sec"><h2>آخر الحركات</h2><button class="more" data-go="txns">الكل</button></div>';
+    h += recent.length ? groupedTxns(recent).replace('<div class="day">', '<div class="day" style="margin-top:0">') : '<div class="empty">لا حركات بعد. اضغط + للإضافة، أو اضبط رسائل البنك من الإعدادات.</div>';
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ الحركات
+  function viewTxns() {
+    var q = txFilter.q.trim().toLowerCase();
+    var list = state.txns.filter(function (t) {
+      if (txFilter.type === 'debit' && !C.isSpend(t)) return false;
+      if (txFilter.type === 'credit' && t.type !== 'credit') return false;
+      if (txFilter.type === 'fixed' && !t.fixed) return false;
+      if (!q) return true;
+      return ((t.merchant || '') + ' ' + catOf(t.category).name + ' ' + C.subName(t.category, t.sub) + ' ' + (t.note || '') + ' ' + fixedName(t.fixedId)).toLowerCase().indexOf(q) !== -1;
+    });
+    var h = header({ title: 'الحركات', short: true, right: eyeBtn(),
+      body: '<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="' + esc(txFilter.q) + '" style="margin-top:12px;background:rgba(255,255,255,.95);color:#0b2540;border:0">' });
+    h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', 'الكل'], ['debit', 'المصروف'], ['fixed', 'الثابتة'], ['credit', 'الدخل']].map(function (o) {
+      return '<button data-v="' + o[0] + '" class="' + (txFilter.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
+    }).join('') + '</div>';
+    h += list.length ? groupedTxns(list) : '<div class="empty">لا نتائج.</div>';
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ التحليل
+  var DONUT = ['#0c447c', '#185fa5', '#378add', '#85b7eb', '#b5d4f4'];
+  function donut(list, total) {
+    var r = 46, c = 2 * Math.PI * r, off = 0;
+    var top = list.slice(0, 4), rest = list.slice(4).reduce(function (a, x) { return a + x.spent; }, 0);
+    var parts = top.map(function (x) { return { name: x.name, v: x.spent }; });
+    if (rest > 0) parts.push({ name: 'أخرى', v: rest });
+    var arcs = parts.map(function (p, i) {
+      var len = c * p.v / (total || 1);
+      var s = '<circle cx="64" cy="64" r="' + r + '" fill="none" stroke="' + DONUT[i] + '" stroke-width="16" stroke-dasharray="' + Math.max(0, len - 1.5) + ' ' + c + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 64 64)"/>';
+      off += len; return s;
+    }).join('');
+    var svg = '<svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="16"/>' + arcs +
+      '<text x="64" y="62" text-anchor="middle" font-size="17" font-weight="700" fill="var(--ink)">' + esc(amountOnly(total)) + '</text>' +
+      '<text x="64" y="80" text-anchor="middle" font-size="11" fill="var(--muted)">' + esc(C.CURRENCIES[cur()].short) + '</text></svg>';
+    var legend = parts.map(function (p, i) {
+      return '<div class="l"><span><i style="background:' + DONUT[i] + '"></i>' + esc(p.name) + '</span><span class="muted">' + Math.round(p.v / (total || 1) * 100) + '٪</span></div>';
+    }).join('');
+    return '<div class="donut">' + svg + '<div class="legend">' + legend + '</div></div>';
+  }
+
+  function monthBars(hist) {
+    var max = hist.reduce(function (m, x) { return Math.max(m, x.spent); }, 0) || 1;
+    return '<div class="bars">' + hist.map(function (x, i) {
+      var on = i === hist.length - 1;
+      return '<div class="b' + (on ? ' on' : '') + '"><em>' + (x.spent ? (hidden() ? '' : Math.round(x.spent)) : '') + '</em><i style="height:' + Math.max(2, x.spent / max * 82) + '%"></i><span>' + x.label.slice(0, 3) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function cumChart(s) {
+    var W = 320, H = 130, P = { l: 6, r: 6, t: 8, b: 18 };
+    var pts = s.cumulative, n = pts.length;
+    var max = Math.max(s.budget, pts.reduce(function (m, p) { return Math.max(m, p.actual || 0); }, 0)) || 1;
+    var x = function (i) { return W - P.r - (W - P.l - P.r) * (i / Math.max(1, n - 1)); };
+    var y = function (v) { return H - P.b - (H - P.t - P.b) * (v / max); };
+    var plan = pts.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.plan).toFixed(1); }).join(' ');
+    var act = pts.filter(function (p) { return p.actual != null; });
+    var actual = act.map(function (p, i) { return (i ? 'L' : 'M') + x(p.day).toFixed(1) + ' ' + y(p.actual).toFixed(1); }).join(' ');
+    var area = act.length ? actual + ' L' + x(act[act.length - 1].day).toFixed(1) + ' ' + (H - P.b) + ' L' + x(0) + ' ' + (H - P.b) + ' Z' : '';
+    var lastA = act[act.length - 1];
+    var over = lastA && lastA.actual > pts[lastA.day].plan;
+    var col = over ? 'var(--warn)' : 'var(--brand-2)';
+    var labels = [0, Math.floor((n - 1) / 2), n - 1].map(function (i) {
+      var d = new Date(pts[i].date);
+      return '<text x="' + x(i) + '" y="' + (H - 4) + '" text-anchor="middle">' + d.getDate() + ' ' + mShort(d) + '</text>';
+    }).join('');
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">' +
+      '<path d="' + area + '" fill="' + col + '" opacity=".12"/>' +
+      '<path d="' + plan + '" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4"/>' +
+      '<path d="' + actual + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+      (lastA ? '<circle cx="' + x(lastA.day) + '" cy="' + y(lastA.actual) + '" r="4" fill="' + col + '"/>' : '') + labels + '</svg>' +
+      '<div class="lg"><span><i style="background:' + col + '"></i>صرفك</span><span><i style="background:var(--muted)"></i>الخطة</span></div>';
+  }
+
+  function healthRing(score) {
+    var v = score == null ? 0 : score / 100, r = 26, c = 2 * Math.PI * r;
+    var col = score == null ? 'var(--line)' : score >= 80 ? 'var(--good)' : score >= 60 ? 'var(--brand-2)' : score >= 40 ? 'var(--warn)' : 'var(--bad)';
+    return '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="7"/>' +
+      '<circle cx="32" cy="32" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * v) + ' ' + c + '" transform="rotate(-90 32 32)"/>' +
+      '<text x="32" y="37" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">' + (score == null ? '—' : score) + '</text></svg>';
+  }
+
+  // تفصيل كل فئة على فئاتها الفرعية في الفترة الحالية
+  function subBreakdown(s) {
+    var start = new Date(s.period.start), end = new Date(s.period.end), base = cur(), by = {};
+    state.txns.forEach(function (t) {
+      var d = new Date(t.date);
+      if (d < start || d >= end || !C.isSpend(t)) return;
+      var k = t.category; by[k] = by[k] || { total: 0, subs: {} };
+      var v = C.amt(t, base); by[k].total += v;
+      var sk = t.sub || ''; by[k].subs[sk] = (by[k].subs[sk] || 0) + v;
+    });
+    var cats = Object.keys(by).filter(function (k) { return C.CAT[k] && C.CAT[k].subs.length; }).sort(function (a, b) { return by[b].total - by[a].total; });
+    if (!cats.length) return '';
+    return '<div class="card"><b style="display:block;margin-bottom:6px">التفاصيل داخل كل فئة</b>' + cats.map(function (k) {
+      var c = C.CAT[k], subs = by[k].subs;
+      var rows = Object.keys(subs).sort(function (a, b) { return subs[b] - subs[a]; }).map(function (sk) {
+        return '<div class="sb"><span>' + esc(C.subName(k, sk) || 'بدون تحديد') + '</span><i style="width:' + Math.max(4, subs[sk] / by[k].total * 100) + '%"></i><span class="num">' + esc(amountOnly(subs[sk])) + '</span></div>';
+      }).join('');
+      return '<div class="sbg"><div class="row between"><span>' + c.icon + ' ' + esc(c.name) + '</span><b>' + money(by[k].total) + '</b></div>' + rows + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function viewAnalysis() {
+    var s = C.summary(state, new Date());
+    var ins = C.insights(state, new Date());
+    var h = header({ title: 'التحليل', short: true, right: eyeBtn() });
+    h += '<div class="body" style="margin-top:14px">';
+    h += '<div class="card"><div class="row between" style="margin-bottom:10px"><b>الصرف شهريا</b><span class="small muted">دون الالتزامات الثابتة</span></div>' + monthBars(s.history) + '</div>';
+    h += '<div class="card"><b style="display:block;margin-bottom:10px">التوزيع على الفئات</b>' + (s.spent > 0 ? donut(s.byCategory.filter(function (x) { return x.spent > 0; }).sort(function (a, b) { return b.spent - a.spent; }), s.spent) : '<div class="muted small">لا مصروفات هذا الشهر بعد.</div>') + '</div>';
+    h += subBreakdown(s);
+    h += '<div class="card health">' + healthRing(s.health.score) + '<div class="grow"><b>الصحة المالية ' + (s.health.score == null ? '' : '· ' + esc(s.health.label)) + '</b>' +
+      '<div class="small muted">' + (s.health.reasons.length ? s.health.reasons.map(esc).join('، ') : s.health.score == null ? 'أدخل راتبك من صفحة الميزانية.' : 'صرفك ضمن الخطة.') + '</div></div></div>';
+    if (ins.length) {
+      h += '<div class="sec"><h2>مقترحات</h2></div>' + ins.slice(0, 4).map(function (i) {
+        return '<div class="tip ' + (i.level === 'alert' ? 'alert' : '') + '">' + icon(i.level === 'alert' ? 'alert' : 'bulb') + '<div><b>' + esc(i.title) + '</b>' + esc(i.body) + '</div></div>';
+      }).join('');
+    }
+    h += '<div class="card" style="margin-top:10px"><b style="display:block;margin-bottom:6px">الصرف التراكمي مقابل الخطة</b>' + cumChart(s) + '</div>';
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ الميزانية
+  function viewBudget() {
+    var st = state.settings, s = C.summary(state, new Date());
+    var body = '<div style="margin-top:12px">' +
+      '<div class="line"><span class="k">الراتب</span><span>' + money(s.income) + '</span></div>' +
+      '<div class="line"><span class="k">الالتزامات الثابتة (شهريا)</span><span>− ' + money(s.fixedTotal) + '</span></div>' +
+      '<div class="line"><span class="k">الادخار</span><span>− ' + money(s.savings) + '</span></div>' +
+      '<div class="line total"><span>المتاح للصرف</span><b>' + money(s.available) + '</b></div>' +
+      (!s.autoBudget ? '<div class="k" style="margin-top:4px">حددت ميزانية بيدك: ' + money(s.budget) + '</div>' : '') +
+      '</div><button class="edit" id="b-edit">' + icon('edit') + 'تعديل الراتب والادخار</button>';
+    var h = header({ title: 'الميزانية', right: eyeBtn(), body: body });
+    h += '<div class="body">';
+
+    var items = s.fixedItems;
+    var paid = items.filter(function (f) { return f.status === 'paid'; });
+    var left = items.filter(function (f) { return f.status === 'due' || f.status === 'late'; }).reduce(function (a, f) { return a + f.amount; }, 0);
+    h += '<div class="sec"><h2>التزامات هذا الشهر</h2><button class="more" id="fx-add">+ إضافة</button></div>';
+    if (items.length) {
+      h += '<div class="small muted" style="margin:-4px 4px 8px">دفعت ' + paid.length + ' من ' + items.length + (left > 0 ? ' · بقي ' + money(left) : '') + '</div>';
+      var order = { late: 0, due: 1, upcoming: 2, paid: 3 };
+      h += items.slice().sort(function (a, b) { return order[a.status] - order[b.status] || new Date(a.due) - new Date(b.due); }).map(fixedItem).join('');
+    } else {
+      h += '<div class="empty">الإيجار، والجمعية، والمدرسة، والقرض… تُخصم من راتبك ولا تُحسب من مصروفاتك.<br><button id="fx-add2">إضافة أول التزام</button></div>';
+    }
+
+    h += '<div class="sec"><h2>حدود الفئات</h2><button class="more" id="b-suggest">اقترح من صرفي</button></div><div class="card">' +
+      C.CATEGORIES.filter(function (c) { return c.type === 'debit' && c.id !== 'fixed'; }).map(function (c) {
+        var sp = (s.byCategory.find(function (x) { return x.id === c.id; }) || {}).spent || 0;
+        var lim = +(st.limits[c.id] || 0), f = lim > 0 ? sp / lim : 0;
+        return '<div class="row" style="margin:10px 0"><span style="width:26px;font-size:18px">' + c.icon + '</span><div class="grow"><div class="row between"><span>' + c.name + '</span><span class="small muted">' + money(sp) + '</span></div>' +
+          (lim > 0 ? '<div class="bar" style="margin:4px 0 0"><div class="track" style="margin:0"><div class="fill ' + (f > 1 ? 'bad' : f >= 0.8 ? 'warn' : '') + '" style="width:' + Math.min(100, f * 100) + '%"></div></div></div>' : '') +
+          '</div><input class="in n" style="width:92px;padding:8px 10px" inputmode="decimal" data-limit="' + c.id + '" value="' + (lim || '') + '" placeholder="بلا حد"></div>';
+      }).join('') + '<button class="btn" id="b-limits" style="margin-top:6px">حفظ الحدود</button></div>';
+
+    h += '<div class="sec"><h2>أهداف الادخار</h2><button class="more" id="g-add">+ هدف</button></div>';
+    h += state.goals.length ? state.goals.map(function (g) {
+      var f = g.target > 0 ? g.saved / g.target : 0;
+      return '<div class="card bar" data-goal="' + esc(g.id) + '"><div class="row between"><b>' + esc(g.name) + '</b><span class="small">' + money(g.saved) + ' / ' + money(g.target) + '</span></div>' +
+        '<div class="track"><div class="fill gold" style="width:' + Math.min(100, f * 100) + '%"></div></div><div class="small muted" style="margin-top:4px">' + Math.round(Math.min(1, f) * 100) + '٪' + (g.target > g.saved ? ' · بقي ' + money(g.target - g.saved) : ' · تحقق') + '</div></div>';
+    }).join('') : '<div class="empty">أضف هدفا مثل «سفر» أو «طوارئ» وحدّث ما ادخرته بيدك.</div>';
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ الإعدادات
+  function viewSettings() {
+    var st = state.settings, n = st.notify;
+    var h = header({ title: 'الإعدادات', short: true, left: backBtn() });
+    h += '<div class="body" style="margin-top:14px">';
+    var nFixed = st.fixed.length;
+    h += '<div class="card list">' +
+      '<button class="lrow" id="b-edit"><span class="li">💼</span><span class="grow">الراتب ويوم نزوله</span><span class="muted small">' + money(st.income) + ' · يوم ' + st.salaryDay + '</span>' + icon('chev') + '</button>' +
+      '<button class="lrow" data-go="budget"><span class="li">📌</span><span class="grow">الالتزامات الثابتة</span><span class="muted small">' + (nFixed ? nFixed + ' التزام' : 'لا يوجد') + '</span>' + icon('chev') + '</button>' +
+      '<label class="lrow"><span class="li">👁️</span><span class="grow">إخفاء المبالغ</span><span class="switch"><input type="checkbox" id="s-hide"' + (st.hideAmounts ? ' checked' : '') + '><i></i></span></label></div>';
+    h += '<div class="card"><b>رسائل البنك تلقائيا</b><p class="small muted">الآيفون لا يسمح للتطبيقات بقراءة الرسائل، فنستعمل أتمتة في تطبيق «الاختصارات» تمرر رسالة البنك إلى ميزانيتي عند وصولها. اضبطها مرة لكل بنك:</p>' +
+      '<ol class="steps"><li>افتح «الاختصارات»، ثم «الأتمتة»، ثم <b>+</b>.</li><li>اختر <b>الرسالة</b>، ثم «المرسل» واختر اسم البنك.</li><li>اختر <b>التشغيل فورا</b>، وأطفئ «الإشعار عند التشغيل».</li><li>اختر «أتمتة جديدة فارغة»، وأضف إجراء <b>«إضافة رسالة بنك»</b> من ميزانيتي.</li><li>اضغط «الرسالة» في الإجراء، واختر <b>«محتوى»</b> من «إدخال الاختصار».</li></ol>' +
+      '<button class="btn ghost" id="s-shortcuts">فتح الاختصارات</button><button class="btn ghost" id="s-paste">تجربة: الصق رسالة بنك</button></div>';
+    h += '<div class="card"><b style="display:block;margin-bottom:8px">العملة</b><select class="in" id="s-cur">' + Object.keys(C.CURRENCIES).map(function (k) {
+      return '<option value="' + k + '"' + (k === st.currency ? ' selected' : '') + '>' + C.CURRENCIES[k].name + ' (' + C.CURRENCIES[k].short + ')</option>';
+    }).join('') + '</select><p class="small muted" style="margin-bottom:0">تُحوَّل الحركات بالعملات الأخرى إلى عملتك بأسعار ثابتة تقريبية.</p></div>';
+    var tg = [['txn', 'خصم أو إيداع', 'عند وصول رسالة البنك'], ['thresholds', 'بلوغ 80٪ و100٪', 'للميزانية ولكل فئة'], ['morning', 'حد اليوم', '9 صباحا'], ['insight', 'مقترح أو حالة اليوم', '4 عصرا'], ['evening', 'ملخص اليوم', '9 مساء'], ['weekly', 'ملخص الأسبوع', 'السبت 8 مساء'], ['recurring', 'الالتزامات والدفعات المتكررة', 'قبلها بيومين']];
+    h += '<div class="card"><b>التنبيهات</b>' + tg.map(function (t) {
+      return '<label class="toggle"><div><div>' + t[1] + '</div><div class="small muted">' + t[2] + '</div></div><span class="switch"><input type="checkbox" data-n="' + t[0] + '"' + (n[t[0]] ? ' checked' : '') + '><i></i></span></label>';
+    }).join('') + '<p class="small muted" style="margin-bottom:0">التنبيهات المجدولة تُحسب من بياناتك كلما فتحت التطبيق أو وصلت رسالة بنك.</p></div>';
+    h += '<div class="card"><b>النسخة الاحتياطية</b><p class="small muted">ملف JSON غير مشفر، فاحفظه في مكان آمن. حذف التطبيق يحذف بياناته.</p>' +
+      '<button class="btn ghost" id="s-export">حفظ نسخة احتياطية</button><button class="btn ghost" id="s-import">استعادة نسخة</button><button class="btn danger" id="s-wipe">حذف كل البيانات</button></div>';
+    h += '<p class="small muted" style="text-align:center">ميزانيتي للآيفون · الإصدار <span class="num">' + esc(window.APP_VERSION || '1.0.0') + '</span><br>بياناتك على هاتفك فقط، والتطبيق لا يتصل بالإنترنت.</p>';
+    return h + '</div>';
+  }
+
+  // ------------------------------------------------------------ الأوراق: إضافة وتعديل
+  function openSheet(html) {
+    $('#sheetCard').innerHTML = '<div class="grab"></div><button class="x" data-close>إغلاق</button>' + html;
+    $('#sheet').hidden = false;
+  }
+  function closeSheet() { $('#sheet').hidden = true; $('#sheetCard').innerHTML = ''; }
+
+  function openAdd(mode, prefill) {
+    mode = mode || 'manual';
+    var h = '<h2>إضافة حركة</h2><div class="seg" id="addMode">' +
+      [['manual', 'يدوي'], ['receipt', 'فاتورة'], ['sms', 'رسالة بنك']].map(function (o) { return '<button data-m="' + o[0] + '" class="' + (mode === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    if (mode === 'receipt' && !prefill) {
+      h += '<div class="tiles"><button data-scan="scanLive"><span class="e">📷</span>الكاميرا</button><button data-scan="pickPhoto"><span class="e">🖼️</span>صورة</button><button data-scan="pickPDF"><span class="e">📄</span>PDF</button></div>' +
+        '<p class="small muted">تعتمد الكاميرا الإجمالي بعد ثباته في ثلاث قراءات متتالية. تراجع البيانات قبل الحفظ، ولا تُحفظ الصورة.</p>';
+    } else if (mode === 'sms') {
+      h += field('نص رسالة البنك', '<textarea class="in" id="smsText" placeholder="الصق الرسالة هنا"></textarea>') + '<button class="btn" id="smsAdd">إضافة</button>';
+    } else {
+      h += '<div id="txf">' + txForm(prefill || { type: 'debit', date: new Date().toISOString() }, false, mode === 'receipt' ? 'receipt' : 'manual') + '</div>';
+    }
+    openSheet(h);
+  }
+
+  function txForm(t, editing, source) {
+    var type = t.type || 'debit';
+    var cats = C.CATEGORIES.filter(function (c) { return c.type === type; });
+    var chosen = t.category || (t.merchant ? C.guessCategory(t.merchant, type) : cats[0].id);
+    var h = '<div class="seg" id="txType">' + [['debit', 'مصروف'], ['credit', 'دخل']].map(function (o) { return '<button data-t="' + o[0] + '" class="' + (type === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="row" style="margin-bottom:12px"><input class="in big-in n grow" id="f-amount" inputmode="decimal" placeholder="0.000" value="' + (t.amount || '') + '" style="text-align:center">' +
+      '<select class="in" id="f-cur" style="width:92px">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === (t.currency || cur()) ? ' selected' : '') + '>' + C.CURRENCIES[k].short + '</option>'; }).join('') + '</select></div>';
+    h += '<div class="cats" id="f-cats">' + cats.map(function (c) { return '<button data-c="' + c.id + '" class="' + (c.id === chosen ? 'on' : '') + '"><span class="e">' + c.icon + '</span>' + c.name + '</button>'; }).join('') + '</div>';
+    var sub = t.sub !== undefined ? t.sub : C.guessSub(chosen, t.merchant);
+    h += '<div id="f-subs">' + subPicker(chosen, sub) + '</div>';
+    h += '<div id="f-fixed"' + (chosen === 'fixed' ? '' : ' hidden') + '>' + fixedPicker(t.fixedId) + '</div>';
+    h += field('المتجر أو الجهة', '<input class="in" id="f-merchant" value="' + esc(t.merchant || '') + '" placeholder="لولو">');
+    h += field('التاريخ', '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
+    h += field('ملاحظة', '<input class="in" id="f-note" value="' + esc(t.note || '') + '">');
+    h += '<button class="btn" id="f-save" data-id="' + esc(editing ? t.id : '') + '" data-src="' + esc(source || 'manual') + '">' + (editing ? 'حفظ التعديل' : 'حفظ') + '</button>';
+    if (editing) h += '<button class="btn danger" id="f-del" data-id="' + esc(t.id) + '">حذف الحركة</button>';
+    return h;
+  }
+
+  function subPicker(cat, selected) {
+    var c = C.CAT[cat];
+    if (!c || !c.subs.length) return '';
+    return '<div class="subs">' + c.subs.map(function (x) { return '<button data-sub="' + x.id + '" class="' + (x.id === selected ? 'on' : '') + '">' + esc(x.name) + '</button>'; }).join('') + '</div>';
+  }
+
+  function fixedPicker(selected) {
+    var list = state.settings.fixed;
+    var h = '<div class="hint">الالتزام الثابت لا يُحسب من مصروفاتك ولا من حد اليوم، لأنه مخصوم من راتبك مسبقا.</div>';
+    if (!list.length) return h + '<div class="hint" style="background:var(--bad-soft);color:var(--bad)">لا التزامات بعد. أضفها من صفحة الميزانية لتربط الدفعة بها.</div>';
+    return h + field('أي التزام؟', '<select class="in" id="f-fixedId"><option value="">بدون تحديد</option>' + list.map(function (f) {
+      return '<option value="' + esc(f.id) + '"' + (f.id === selected ? ' selected' : '') + '>' + esc(f.name) + ' · ' + esc(plain(f.amount)) + '</option>';
+    }).join('') + '</select>');
+  }
+
+  function readForm() {
+    var on = $('#txType .on');
+    var cat = $('#f-cats .on');
+    var fx = $('#f-fixedId');
+    return {
+      type: on ? on.dataset.t : 'debit',
+      amount: num($('#f-amount').value),
+      currency: $('#f-cur').value,
+      category: cat ? cat.dataset.c : undefined,
+      sub: (function () { var x = $('#f-subs .on'); return x ? x.dataset.sub : ''; })(),
+      fixedId: cat && cat.dataset.c === 'fixed' && fx ? fx.value : undefined,
+      merchant: $('#f-merchant').value.trim(),
+      date: $('#f-date').value ? new Date($('#f-date').value).toISOString() : new Date().toISOString(),
+      note: $('#f-note').value.trim()
+    };
+  }
+
+  function openEdit(id) {
+    var t = state.txns.find(function (x) { return x.id === id; });
+    if (!t) return;
+    var extra = t.source === 'sms' ? '<p class="small muted" style="margin-top:-6px">من رسالة بنك' + (t.account ? ' · حساب …' + esc(t.account) : '') + (t.balance != null ? ' · الرصيد بعدها ' + money(t.balance, t.currency) : '') + '</p>' : '';
+    openSheet('<h2>تعديل الحركة</h2>' + extra + '<div id="txf">' + txForm(t, true) + '</div>');
+  }
+
+  function openFixed(id) {
+    var f = state.settings.fixed.find(function (x) { return x.id === id; }) || { name: '', amount: '', every: 1, day: null, dueMonth: null, match: '' };
+    var every = +f.every || 1;
+    openSheet('<h2>' + (id ? 'تعديل الالتزام' : 'التزام ثابت جديد') + '</h2>' +
+      field('الاسم', '<input class="in" id="x-name" value="' + esc(f.name) + '" placeholder="الإيجار، الجمعية، المدرسة">') +
+      '<div class="grid2">' + field('المبلغ', numInput('x-amount', f.amount, '0.000')) +
+      field('يتكرر', '<select class="in" id="x-every">' + Object.keys(C.EVERY).map(function (k) { return '<option value="' + k + '"' + (+k === every ? ' selected' : '') + '>' + C.EVERY[k] + '</option>'; }).join('') + '</select>') + '</div>' +
+      '<div class="grid2">' + field('يوم الدفع', '<select class="in" id="x-day"><option value="">غير محدد</option>' + range(1, 31).map(function (d) { return '<option' + (d === +f.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') +
+      '<div id="x-month-wrap"' + (every > 1 ? '' : ' hidden') + '>' + field('شهر إحدى الدفعات', '<select class="in" id="x-month">' + range(1, 12).map(function (m) { return '<option value="' + m + '"' + (m === (+f.dueMonth || new Date().getMonth() + 1) ? ' selected' : '') + '>' + C.AR_MONTHS[m - 1] + '</option>'; }).join('') + '</select>') + '</div></div>' +
+      field('كلمة في رسالة البنك (اختياري)', '<input class="in" id="x-match" value="' + esc(f.match) + '" placeholder="اسم المؤجر أو المدرسة كما يظهر في الرسالة">') +
+      '<div class="hint">يتعرف التطبيق على خصم هذا الالتزام من رسالة البنك بهذه الكلمة، أو بالمبلغ نفسه قرب يوم الدفع، فلا يحسبه من مصروفاتك.</div>' +
+      '<button class="btn" id="x-save" data-id="' + esc(id || '') + '">حفظ</button>' +
+      (id ? '<button class="btn ghost" id="x-pay" data-id="' + esc(id) + '">سجّل دفعة</button><button class="btn danger" id="x-del" data-id="' + esc(id) + '">حذف الالتزام</button>' : ''));
+  }
+
+  function openGoal(id) {
+    var g = state.goals.find(function (x) { return x.id === id; }) || { name: '', target: '', saved: 0 };
+    openSheet('<h2>' + (id ? 'تحديث الهدف' : 'هدف جديد') + '</h2>' +
+      field('الاسم', '<input class="in" id="g-name" value="' + esc(g.name) + '" placeholder="سفر، طوارئ، سيارة">') +
+      '<div class="grid2">' + field('المبلغ المستهدف', numInput('g-target', g.target)) + field('ادخرت حتى الآن', numInput('g-saved', g.saved)) + '</div>' +
+      '<button class="btn" id="g-save" data-id="' + esc(id || '') + '">حفظ</button>' + (id ? '<button class="btn danger" id="g-del" data-id="' + esc(id) + '">حذف الهدف</button>' : ''));
+  }
+
+  function openBudgetEdit() {
+    var st = state.settings;
+    openSheet('<h2>الراتب والادخار</h2>' +
+      '<div class="grid2">' + field('الراتب الشهري', numInput('b-income', st.income, '800')) +
+      field('يوم نزول الراتب', '<select class="in" id="b-day">' + range(1, 31).map(function (d) { return '<option' + (d === st.salaryDay ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
+      field('الادخار الشهري', numInput('b-savings', st.savings, '0')) +
+      field('ميزانية الصرف (اختياري)', numInput('b-budget', st.budget, 'تُحسب تلقائيا')) +
+      '<div class="hint">اترك الميزانية فارغة لتُحسب تلقائيا: الراتب − الالتزامات الثابتة − الادخار.</div>' +
+      '<button class="btn" id="b-save">حفظ</button>');
+  }
+
+  function onboarding() {
+    openSheet('<h2>أهلا بك في ميزانيتي</h2><p class="muted small" style="margin-top:-6px">ثلاث معلومات ليبدأ الحساب، وتستطيع تغييرها لاحقا.</p>' +
+      field('العملة', '<select class="in" id="o-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === 'OMR' ? ' selected' : '') + '>' + C.CURRENCIES[k].name + '</option>'; }).join('') + '</select>') +
+      '<div class="grid2">' + field('الراتب الشهري', numInput('o-income', '', '800')) +
+      field('يوم نزول الراتب', '<select class="in" id="o-day">' + range(1, 31).map(function (d) { return '<option>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
+      '<div class="hint">بعدها أضف التزاماتك الثابتة (الإيجار، الجمعية، المدرسة) من صفحة الميزانية، ليُحسب المتاح للصرف.</div>' +
+      '<button class="btn" id="o-go">ابدأ</button>');
+  }
+
+  // ------------------------------------------------------------ الأحداث
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('button, [data-tx], [data-goal], [data-fixed], .sheet');
+    if (!el) return;
+    if (el.id === 'sheet' && e.target === el) return closeSheet();
+    if (el.hasAttribute('data-close')) return closeSheet();
+    if (el.dataset.tab) return go(el.dataset.tab);
+    if (el.dataset.go) return go(el.dataset.go);
+    if (el.id === 'addBtn') return openAdd('manual');
+    if (el.dataset.pay) return markPaid(el.dataset.pay);
+    if (el.dataset.tx) return openEdit(el.dataset.tx);
+    if (el.dataset.goal) return openGoal(el.dataset.goal);
+    if (el.dataset.fixed) return openFixed(el.dataset.fixed);
+    if (el.dataset.m) return openAdd(el.dataset.m);
+    if (el.dataset.c) {
+      el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); });
+      var fx = $('#f-fixed'); if (fx) fx.hidden = el.dataset.c !== 'fixed';
+      $('#f-subs').innerHTML = subPicker(el.dataset.c, C.guessSub(el.dataset.c, $('#f-merchant').value));
+      return;
+    }
+    if (el.dataset.sub) {
+      var on = el.classList.contains('on');
+      el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.remove('on'); });
+      if (!on) el.classList.add('on');
+      return;
+    }
+    if (el.dataset.t) {
+      var f = readForm(); f.type = el.dataset.t; f.category = null;
+      var id = $('#f-save').dataset.id, src = $('#f-save').dataset.src;
+      if (id) f.id = id;
+      $('#txf').innerHTML = txForm(f, !!id, src);
+      return;
+    }
+    if (el.dataset.v) { txFilter.type = el.dataset.v; return render(); }
+    if (el.dataset.scan) return scan(el.dataset.scan);
+    var handler = Actions[el.id];
+    if (handler) handler(el);
+  });
+
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'q') { txFilter.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.dataset.n) { state.settings.notify[t.dataset.n] = t.checked; save(); }
+    if (t.id === 's-hide') { state.settings.hideAmounts = t.checked; save().then(render); }
+    if (t.id === 's-cur') { state.settings.currency = t.value; save('غُيرت العملة').then(render); }
+    if (t.id === 'x-every') { $('#x-month-wrap').hidden = +t.value === 1; }
+    if (t.id === 'f-fixedId' && t.value) {
+      var f = state.settings.fixed.find(function (x) { return x.id === t.value; });
+      if (f && !num($('#f-amount').value)) $('#f-amount').value = f.amount;
+      if (f && !$('#f-merchant').value) $('#f-merchant').value = f.name;
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    if (e.target.id !== 'quick') return;
+    e.preventDefault();
+    var text = $('#quickText').value.trim().replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace('٫', '.');
+    var m = text.match(/(\d+(?:[.,]\d+)?)/);
+    if (!m) return toast('اكتب المبلغ مع الوصف، مثل: بنزين 5');
+    var amount = num(m[1]), name = text.replace(m[0], '').replace(/\s+/g, ' ').trim();
+    if (!(amount > 0)) return toast('أدخل المبلغ');
+    var r = C.addTxn(state, { type: 'debit', amount: amount, currency: cur(), merchant: name, category: name ? C.guessCategory(name, 'debit') : 'other', source: 'manual', date: new Date().toISOString() }, new Date());
+    save('أضيف: ' + (name || 'مصروف') + ' ' + plain(amount)).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
+  });
+
+  function markPaid(id) {
+    var f = state.settings.fixed.find(function (x) { return x.id === id; });
+    if (!f) return;
+    var r = C.addTxn(state, { type: 'debit', amount: +f.amount, currency: cur(), category: 'fixed', fixedId: f.id, merchant: f.name, source: 'manual', date: new Date().toISOString() }, new Date());
+    save('سُجل دفع ' + f.name + ' ✓').then(function (ok) { if (ok) call('haptic', 'success'); render(); });
+    return r;
+  }
+
+  function scan(method) {
+    call(method, { base: cur() }).then(function (r) {
+      if (!r) return;
+      if (!r.total) toast('لم أجد الإجمالي. أدخله بيدك.');
+      openAdd('receipt', { type: 'debit', amount: r.total || '', currency: r.currency || cur(), merchant: r.merchant || '', date: r.date || new Date().toISOString() });
+    }).catch(function (err) { toast('تعذرت القراءة: ' + (err && err.message || err)); });
+  }
+
+  var Actions = {
+    eye: function () { state.settings.hideAmounts = !state.settings.hideAmounts; save().then(render); render(); },
+    'f-save': function (el) {
+      var f = readForm();
+      if (!(f.amount > 0)) return toast('أدخل المبلغ');
+      if (el.dataset.id) {
+        C.updateTxn(state, el.dataset.id, f);
+        closeSheet(); save('حُفظ التعديل').then(render);
+        return;
+      }
+      f.source = el.dataset.src || 'manual';
+      var r = C.addTxn(state, f, new Date());
+      closeSheet();
+      var msg = r.status === 'linked' ? 'رُبطت برسالة البنك المسجلة بالمبلغ نفسه' : r.txn && r.txn.fixed ? 'سُجل الالتزام، ولا يُحسب من المصروفات' : 'أضيفت الحركة';
+      save(msg).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
+    },
+    'f-del': function (el) {
+      if (!confirm('حذف هذه الحركة؟')) return;
+      C.deleteTxn(state, el.dataset.id); closeSheet(); save('حُذفت').then(render);
+    },
+    smsAdd: function () {
+      var text = $('#smsText').value.trim();
+      if (!text) return toast('الصق الرسالة أولا');
+      var r = C.ingestSms(state, { text: text, sender: 'manual', receivedAt: new Date().toISOString() }, new Date());
+      var msg = C.describeResult(state, r);
+      closeSheet();
+      if (r.status === 'duplicate') return toast(msg);
+      save(msg).then(function (ok) { if (ok) notifyAll(r.notifications.filter(function (n) { return n.id.indexOf('th-') === 0; })); render(); });
+    },
+    'b-edit': function () { openBudgetEdit(); },
+    'b-save': function () {
+      var st = state.settings;
+      st.income = num($('#b-income').value);
+      st.savings = num($('#b-savings').value);
+      st.budget = num($('#b-budget').value);
+      st.salaryDay = +$('#b-day').value;
+      closeSheet(); save('حُفظت الميزانية').then(render);
+    },
+    'b-suggest': function () {
+      var l = C.suggestLimits(state, new Date());
+      if (!Object.keys(l).length) return toast('لا يوجد صرف كافٍ للاقتراح بعد');
+      document.querySelectorAll('[data-limit]').forEach(function (i) { if (l[i.dataset.limit]) i.value = l[i.dataset.limit]; });
+      toast('اقتراحات من متوسط صرفك مع هامش 5٪. راجعها ثم احفظ.');
+    },
+    'b-limits': function () {
+      var lim = {};
+      document.querySelectorAll('[data-limit]').forEach(function (i) { var v = num(i.value); if (v > 0) lim[i.dataset.limit] = v; });
+      state.settings.limits = lim; save('حُفظت الحدود').then(render);
+    },
+    'fx-add': function () { openFixed(null); },
+    'fx-add2': function () { openFixed(null); },
+    'x-save': function (el) {
+      var p = { name: $('#x-name').value.trim() || 'التزام', amount: num($('#x-amount').value), every: +$('#x-every').value, day: +$('#x-day').value || null, dueMonth: +$('#x-month').value, match: $('#x-match').value.trim() };
+      if (!(p.amount > 0)) return toast('أدخل المبلغ');
+      if (el.dataset.id) C.updateFixed(state, el.dataset.id, p); else C.addFixed(state, p);
+      closeSheet(); save('حُفظ الالتزام').then(render);
+    },
+    'x-pay': function (el) {
+      var f = state.settings.fixed.find(function (x) { return x.id === el.dataset.id; });
+      if (!f) return;
+      openAdd('manual', { type: 'debit', amount: f.amount, category: 'fixed', fixedId: f.id, merchant: f.name, date: new Date().toISOString() });
+    },
+    'x-del': function (el) {
+      if (!confirm('حذف هذا الالتزام؟ تبقى دفعاته المسجلة.')) return;
+      C.deleteFixed(state, el.dataset.id); closeSheet(); save('حُذف الالتزام').then(render);
+    },
+    'g-add': function () { openGoal(null); },
+    'g-save': function (el) {
+      var p = { name: $('#g-name').value.trim() || 'هدف', target: num($('#g-target').value), saved: num($('#g-saved').value) };
+      if (el.dataset.id) C.updateGoal(state, el.dataset.id, p); else C.addGoal(state, p);
+      closeSheet(); save('حُفظ الهدف').then(render);
+    },
+    'g-del': function (el) { C.deleteGoal(state, el.dataset.id); closeSheet(); save().then(render); },
+    's-shortcuts': function () { call('openShortcuts'); },
+    's-paste': function () { openAdd('sms'); },
+    's-export': function () { call('exportBackup', { json: C.exportBackup(state), name: 'mezania-' + C.dayKey(new Date()) + '.json' }); },
+    's-import': function () {
+      call('importBackup').then(function (txt) {
+        if (!txt) return;
+        try {
+          var s = C.importBackup(txt);
+          if (!confirm('استبدال بياناتك الحالية بالنسخة (' + s.txns.length + ' حركة)؟')) return;
+          var rev = state.rev; state = s; state.rev = rev;
+          save('استُعيدت النسخة').then(render);
+        } catch (err) { toast(err.message); }
+      });
+    },
+    's-wipe': function () {
+      if (!confirm('حذف كل الحركات والإعدادات والأهداف نهائيا؟ لا يمكن التراجع.')) return;
+      var rev = state.rev; state = C.defaultState(); state.rev = rev;
+      save('حُذفت البيانات').then(function () { go('home'); onboarding(); });
+    },
+    'o-go': function () {
+      var st = state.settings;
+      st.currency = $('#o-cur').value; st.income = num($('#o-income').value); st.salaryDay = +$('#o-day').value; st.onboarded = true;
+      closeSheet();
+      call('requestNotifications');
+      save('جاهز. أضف التزاماتك من صفحة الميزانية').then(render);
+    }
+  };
+
+  // ------------------------------------------------------------ التبويبات والعرض
+  var TABS = [['home', 'home', 'الرئيسية'], ['txns', 'list', 'الحركات'], null, ['analysis', 'chart', 'التحليل'], ['budget', 'wallet', 'الميزانية']];
+  function tabbar() {
+    return TABS.map(function (t) {
+      if (!t) return '<button class="add" id="addBtn" aria-label="إضافة حركة">' + icon('plus') + '</button>';
+      return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + icon(t[1]) + '<span>' + t[2] + '</span></button>';
+    }).join('');
+  }
+
+  function go(t) { tab = t; window.scrollTo(0, 0); render(); }
+
+  function render() {
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings }[tab]();
+    $('#view').innerHTML = v;
+    $('#tabbar').innerHTML = tabbar();
+  }
+
+  // ------------------------------------------------------------ البدء
+  call('loadState').then(function (json) {
+    state = C.migrate(json ? JSON.parse(json) : null);
+    render();
+    reschedule();
+    if (!state.settings.onboarded) onboarding();
+  });
+
+  // للتجربة في المتصفح فقط
+  if (!hasNative) window.__mezania = { get state() { return state; }, render: function () { render(); }, ingest: function (text) { var r = C.ingestSms(state, { text: text, sender: 'Bank', receivedAt: new Date().toISOString() }, new Date()); save(C.describeResult(state, r)).then(function () { notifyAll(r.notifications); render(); }); return r; } };
+})();

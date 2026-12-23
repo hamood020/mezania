@@ -1,0 +1,401 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../web/core.js');
+
+const NOW = new Date(2026, 11, 15, 12, 0); // 15 ديسمبر 2026 ظهرا
+const at = (d, h = 12, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+
+function fresh(settings = {}) {
+  const s = C.defaultState();
+  Object.assign(s.settings, { budget: 500, income: 800, salaryDay: 1 }, settings);
+  return s;
+}
+
+// ------------------------------------------------------------ رسائل البنك
+test('خصم بالإنجليزية مع الرصيد والمتجر والحساب', () => {
+  const p = C.parseSms('Your a/c XXXX4521 has been debited with OMR 12.500 at LULU HYPERMARKET on 14/12/26. Avl Bal OMR 1,234.750', 'BankMuscat');
+  assert.equal(p.kind, 'txn');
+  assert.equal(p.type, 'debit');
+  assert.equal(p.amount, 12.5);
+  assert.equal(p.currency, 'OMR');
+  assert.equal(p.merchant, 'LULU HYPERMARKET');
+  assert.equal(p.account, '4521');
+  assert.equal(p.balance, 1234.75);
+});
+
+test('الرصيد قبل المبلغ لا يُخلط بالمبلغ', () => {
+  const p = C.parseSms('Available balance OMR 300.000. Purchase of OMR 4.200 at STARBUCKS', 'NBO');
+  assert.equal(p.amount, 4.2);
+  assert.equal(p.balance, 300);
+  assert.equal(p.merchant, 'STARBUCKS');
+});
+
+test('خصم بالعربية بالأرقام الهندية', () => {
+  const p = C.parseSms('تم خصم مبلغ ٨٫٧٥٠ ر.ع من حسابك رقم ***7788 لدى طلبات بتاريخ 2026/12/14. الرصيد المتاح 540.120 ر.ع', 'BankDhofar');
+  assert.equal(p.kind, 'txn');
+  assert.equal(p.type, 'debit');
+  assert.equal(p.amount, 8.75);
+  assert.equal(p.currency, 'OMR');
+  assert.equal(p.merchant, 'طلبات');
+  assert.equal(p.account, '7788');
+  assert.equal(p.balance, 540.12);
+});
+
+test('إيداع راتب', () => {
+  const p = C.parseSms('تم إيداع راتب بمبلغ 850.000 ريال عماني في حسابك 4521. رصيدك 1,500.000', 'Sohar');
+  assert.equal(p.type, 'credit');
+  assert.equal(p.amount, 850);
+  assert.equal(p.balance, 1500);
+});
+
+test('عملة أجنبية', () => {
+  const p = C.parseSms('Card ending 1122 was used for USD 25.99 at AMAZON.COM on 13-12-2026', 'Ahli');
+  assert.equal(p.type, 'debit');
+  assert.equal(p.amount, 25.99);
+  assert.equal(p.currency, 'USD');
+  assert.equal(p.account, '1122');
+});
+
+test('بطاقة ائتمانية لا تُفهم إيداعا', () => {
+  const p = C.parseSms('Your credit card XX9090 purchase AED 120.00 at NOON', 'ADCB');
+  assert.equal(p.type, 'debit');
+  assert.equal(p.currency, 'AED');
+});
+
+test('تُستبعد الرسائل غير الحركية', () => {
+  const cases = [
+    ['Your OTP is 445566 for purchase of OMR 10.000 at XYZ', 'otp'],
+    ['رمز التحقق الخاص بك 1234', 'otp'],
+    ['Transaction of OMR 50.000 at ABC was declined due to insufficient funds', 'declined'],
+    ['Get 20% off on all purchases this weekend! Offer valid till Friday', 'promo'],
+    ['Reminder: your credit card payment of OMR 120.000 is due on 20/12', 'reminder'],
+    ['Your available balance is OMR 345.600', 'balance_only'],
+    ['مرحبا، كيف حالك؟', 'not_transaction']
+  ];
+  for (const [text, reason] of cases) {
+    const p = C.parseSms(text, 'Bank');
+    assert.equal(p.kind, 'ignore', text);
+    assert.equal(p.reason, reason, text);
+  }
+});
+
+test('تُتجاهل رسائل أرقام الهواتف الكاملة', () => {
+  const p = C.parseSms('debited OMR 5.000 at shop', '+96899123456');
+  assert.equal(p.reason, 'phone_sender');
+  assert.equal(C.parseSms('debited OMR 5.000 at shop', '90444').kind, 'txn');
+});
+
+// ------------------------------------------------------------ الإدخال والدمج والربط
+test('إضافة رسالة وتصنيفها وتنبيهها', () => {
+  const s = fresh();
+  const r = C.ingestSms(s, { text: 'Purchase of OMR 6.300 at KFC MUSCAT', sender: 'Bank', receivedAt: at(15, 11) }, NOW);
+  assert.equal(r.status, 'added');
+  assert.equal(r.txn.category, 'food');
+  assert.equal(r.txn.source, 'sms');
+  assert.ok(r.notifications[0].title.includes('6.300'));
+});
+
+test('الرسالة نفسها مرتين لا تُضاف مرتين', () => {
+  const s = fresh();
+  const m = { text: 'Purchase of OMR 6.300 at KFC', sender: 'Bank', receivedAt: at(15, 11) };
+  C.ingestSms(s, m, NOW);
+  assert.equal(C.ingestSms(s, m, NOW).status, 'duplicate');
+  assert.equal(s.txns.length, 1);
+});
+
+test('رسالة البطاقة ورسالة الحساب لعملية واحدة تُدمجان', () => {
+  const s = fresh();
+  C.ingestSms(s, { text: 'Card XX1122 used for OMR 15.000 at CARREFOUR', sender: 'B', receivedAt: at(15, 10, 0) }, NOW);
+  const r = C.ingestSms(s, { text: 'A/c XXXX4521 debited OMR 15.000. Avl Bal OMR 200.000', sender: 'B', receivedAt: at(15, 10, 3) }, NOW);
+  assert.equal(r.status, 'merged');
+  assert.equal(s.txns.length, 1);
+  assert.equal(s.txns[0].merchant, 'CARREFOUR');
+  assert.equal(s.txns[0].balance, 200);
+});
+
+test('رسالة تُربط بفاتورة سابقة بالمبلغ نفسه', () => {
+  const s = fresh();
+  C.addTxn(s, { type: 'debit', amount: 9.45, merchant: 'Lulu', category: 'groceries', source: 'receipt', date: at(15, 9) }, NOW);
+  const r = C.ingestSms(s, { text: 'debited OMR 9.450 at LULU HYPER', sender: 'B', receivedAt: at(15, 9, 5) }, NOW);
+  assert.equal(r.status, 'linked');
+  assert.equal(s.txns.length, 1);
+  assert.equal(s.txns[0].linked, true);
+});
+
+test('إدخال يدوي يُربط برسالة سابقة', () => {
+  const s = fresh();
+  C.ingestSms(s, { text: 'debited OMR 3.000 at X', sender: 'B', receivedAt: at(14) }, NOW);
+  const r = C.addTxn(s, { type: 'debit', amount: 3, merchant: 'مغسلة', category: 'other', date: at(14, 13) }, NOW);
+  assert.equal(r.status, 'linked');
+  assert.equal(s.txns.length, 1);
+  assert.equal(s.txns[0].merchant, 'مغسلة');
+});
+
+test('يتذكر فئة كل متجر', () => {
+  const s = fresh();
+  C.addTxn(s, { type: 'debit', amount: 2, merchant: 'Al Fair', category: 'groceries', date: at(10) }, NOW);
+  const r = C.addTxn(s, { type: 'debit', amount: 4, merchant: 'AL FAIR', date: at(12) }, NOW);
+  assert.equal(r.txn.category, 'groceries');
+});
+
+test('العملات الأجنبية تُحوَّل إلى عملة المستخدم', () => {
+  const s = fresh();
+  C.ingestSms(s, { text: 'purchase USD 100.00 at AMAZON', sender: 'B', receivedAt: at(15, 8) }, NOW);
+  const sum = C.summary(s, NOW);
+  assert.ok(Math.abs(sum.spent - 38.45) < 0.001);
+});
+
+// ------------------------------------------------------------ الفترة والحساب
+test('بداية الشهر من يوم الراتب', () => {
+  let p = C.periodOf(new Date(2026, 11, 20), 25);
+  assert.equal(p.start.getMonth(), 10);
+  assert.equal(p.start.getDate(), 25);
+  assert.equal(p.end.getMonth(), 11);
+  assert.equal(p.end.getDate(), 25);
+  p = C.periodOf(new Date(2026, 1, 28), 31); // فبراير
+  assert.equal(p.start.getDate(), 28);
+  assert.equal(p.start.getMonth(), 1);
+});
+
+test('حد الصرف اليومي لا ينقص بالصرف داخل اليوم نفسه', () => {
+  const s = fresh({ budget: 310 }); // ديسمبر 31 يوما
+  C.addTxn(s, { type: 'debit', amount: 140, date: at(5) }, NOW);
+  const before = C.summary(s, NOW).dailyLimit;
+  C.addTxn(s, { type: 'debit', amount: 5, date: at(15, 10) }, NOW);
+  const after = C.summary(s, NOW);
+  assert.equal(after.dailyLimit, before);
+  assert.ok(Math.abs(before - 170 / 17) < 1e-9); // 17 يوما متبقيا من 15 إلى 31
+  assert.ok(Math.abs(after.todayLeft - (before - 5)) < 1e-9);
+});
+
+test('الملخص والمؤشرات الدائرية والتراكمي', () => {
+  const s = fresh();
+  C.addTxn(s, { type: 'debit', amount: 100, category: 'food', date: at(3) }, NOW);
+  C.addTxn(s, { type: 'debit', amount: 50, category: 'bills', date: at(10) }, NOW);
+  C.addTxn(s, { type: 'credit', amount: 800, category: 'salary', date: at(1) }, NOW);
+  const sum = C.summary(s, NOW);
+  assert.equal(sum.spent, 150);
+  assert.equal(sum.remaining, 350);
+  assert.equal(sum.rings.budgetUsed, 0.3);
+  assert.equal(sum.byCategory[0].id, 'food');
+  assert.equal(sum.cumulative.length, 31);
+  assert.equal(sum.cumulative[14].actual, 150);
+  assert.equal(sum.cumulative[15].actual, null);
+  assert.equal(sum.history.length, 6);
+});
+
+test('عداد الصحة: ممتاز عند الالتزام، وينخفض عند التجاوز', () => {
+  const good = fresh();
+  C.addTxn(good, { type: 'debit', amount: 100, date: at(5) }, NOW);
+  assert.ok(C.summary(good, NOW).health.score >= 90);
+  const bad = fresh();
+  C.addTxn(bad, { type: 'debit', amount: 600, date: at(5) }, NOW);
+  const h = C.summary(bad, NOW).health;
+  assert.ok(h.score < 40, String(h.score));
+  assert.ok(h.reasons.includes('تجاوزت الميزانية'));
+  assert.equal(C.summary(C.defaultState(), NOW).health.score, null);
+});
+
+// ------------------------------------------------------------ التنبيهات
+test('تنبيه 80٪ و100٪ مرة واحدة لكل فترة', () => {
+  const s = fresh({ limits: { food: 50 } });
+  let r = C.addTxn(s, { type: 'debit', amount: 41, category: 'food', date: at(15, 9) }, NOW);
+  assert.deepEqual(r.notifications.map(n => n.title), ['بلغت 80٪ من حد مطاعم ومقاهٍ']);
+  r = C.addTxn(s, { type: 'debit', amount: 2, category: 'food', date: at(15, 10) }, NOW);
+  assert.equal(r.notifications.length, 0);
+  r = C.addTxn(s, { type: 'debit', amount: 360, category: 'other', date: at(15, 11) }, NOW);
+  const titles = r.notifications.map(n => n.title);
+  assert.ok(titles.includes('بلغت 80٪ من الميزانية'));
+  r = C.addTxn(s, { type: 'debit', amount: 200, category: 'food', date: at(15, 11) }, NOW);
+  const t2 = r.notifications.map(n => n.title);
+  assert.ok(t2.includes('تجاوزت الميزانية'));
+  assert.ok(t2.includes('تجاوزت حد مطاعم ومقاهٍ'));
+});
+
+test('جدول التنبيهات للساعات الأربع والعشرين القادمة فقط', () => {
+  const s = fresh();
+  C.addTxn(s, { type: 'debit', amount: 20, date: at(15, 10) }, NOW);
+  const p = C.plan(s, NOW); // الثلاثاء 15 ديسمبر ظهرا
+  const ids = p.map(x => x.id);
+  assert.ok(ids.includes('plan-insight-2026-12-15'));
+  assert.ok(ids.includes('plan-evening-2026-12-15'));
+  assert.ok(ids.includes('plan-morning-2026-12-16'));
+  assert.ok(!ids.includes('plan-morning-2026-12-15')); // مضى وقته
+  p.forEach(x => {
+    const t = new Date(x.at);
+    assert.ok(t > NOW && t - NOW <= 86400000);
+  });
+  const sat = C.plan(s, new Date(2026, 11, 19, 12));
+  assert.ok(sat.some(x => x.id === 'plan-weekly-2026-12-19'));
+});
+
+// ------------------------------------------------------------ المقترحات
+test('المدفوعات المتكررة وتنبيهها قبل يومين', () => {
+  const s = fresh();
+  for (const m of [8, 9, 10]) C.addTxn(s, { type: 'debit', amount: 4.99, merchant: 'NETFLIX.COM', date: new Date(2026, m, 17, 9).toISOString() }, NOW);
+  // البقالة الشهرية ليست اشتراكا، ولا متجر يتكرر أكثر من مرة في الشهر
+  for (const m of [8, 9, 10]) C.addTxn(s, { type: 'debit', amount: 480, merchant: 'LULU', category: 'groceries', date: new Date(2026, m, 9).toISOString() }, NOW);
+  for (const m of [8, 9, 10]) for (const d of [3, 20]) C.addTxn(s, { type: 'debit', amount: 2, merchant: 'KIOSK', category: 'other', date: new Date(2026, m, d).toISOString() }, NOW);
+  const rec = C.recurring(s, NOW);
+  assert.equal(rec.length, 1);
+  assert.equal(rec[0].merchant, 'NETFLIX.COM');
+  assert.equal(rec[0].dayOfMonth, 17);
+  assert.equal(new Date(rec[0].nextDue).getDate(), 17);
+  const p = C.plan(s, new Date(2026, 11, 15, 8));
+  assert.ok(p.some(x => x.id.startsWith('plan-rec-')));
+});
+
+test('المقترحات: السرعة والتكرار والمطاعم والمشتريات الصغيرة', () => {
+  const s = fresh({ budget: 300 });
+  C.addTxn(s, { type: 'debit', amount: 200, category: 'shopping', merchant: 'Mall', date: at(5) }, NOW);
+  for (let i = 0; i < 9; i++) C.addTxn(s, { type: 'debit', amount: 3 + i * 0.1, category: 'food', merchant: 'Cafe ' + i, date: at(6 + i, 13) }, NOW);
+  for (let i = 0; i < 20; i++) C.addTxn(s, { type: 'debit', amount: 1.5, merchant: 'kiosk' + i, category: 'other', date: at(1 + (i % 14), 8) }, NOW);
+  s.txns.push({ id: 'zz1', type: 'debit', amount: 7, currency: 'OMR', category: 'other', merchant: 'SHELL', date: at(15, 9, 0), source: 'sms' });
+  s.txns.push({ id: 'zz2', type: 'debit', amount: 7, currency: 'OMR', category: 'other', merchant: 'SHELL', date: at(15, 9, 10), source: 'sms' });
+  const ids = C.insights(s, NOW).map(i => i.id);
+  assert.ok(ids.includes('pace'), ids.join());
+  assert.ok(ids.includes('food'), ids.join());
+  assert.ok(ids.includes('small'), ids.join());
+  assert.ok(ids.some(i => i.startsWith('dup-')), ids.join());
+});
+
+test('ارتفاع فئة عن متوسطها', () => {
+  const s = fresh();
+  for (const m of [8, 9, 10]) C.addTxn(s, { type: 'debit', amount: 30, category: 'fun', date: new Date(2026, m, 5).toISOString() }, NOW);
+  C.addTxn(s, { type: 'debit', amount: 70, category: 'fun', date: at(5) }, NOW);
+  assert.ok(C.insights(s, NOW).some(i => i.id === 'spike-fun'));
+});
+
+test('اقتراح حدود الفئات من الصرف الفعلي', () => {
+  const s = fresh();
+  for (const m of [8, 9, 10]) {
+    C.addTxn(s, { type: 'debit', amount: 95, category: 'groceries', date: new Date(2026, m, 5).toISOString() }, NOW);
+    C.addTxn(s, { type: 'debit', amount: 12, category: 'fun', date: new Date(2026, m, 6).toISOString() }, NOW);
+  }
+  const l = C.suggestLimits(s, NOW);
+  assert.equal(l.groceries, 100);
+  assert.equal(l.fun, 13);
+});
+
+// ------------------------------------------------------------ الفواتير
+test('قراءة إجمالي الفاتورة مع تجاهل المجموع الفرعي والضريبة', () => {
+  const r = C.parseReceipt([
+    'LULU HYPERMARKET', 'Bausher, Muscat', 'TAX INVOICE', 'Date: 14/12/2026 18:22',
+    'MILK 1L        0.650', 'BREAD          0.300', 'Sub Total      9.000', 'VAT 5%         0.450',
+    'TOTAL          9.450', 'CASH          10.000', 'CHANGE         0.550'
+  ].join('\n'));
+  assert.equal(r.total, 9.45);
+  assert.equal(r.merchant, 'LULU HYPERMARKET');
+  assert.equal(new Date(r.date).getDate(), 14);
+  assert.equal(new Date(r.date).getMonth(), 11);
+});
+
+test('الإجمالي في السطر التالي والإجمالي النهائي أولى', () => {
+  const r = C.parseReceipt('Cafe Nero\nTotal\n4.200\nGrand Total OMR 4.410\nThank you');
+  assert.equal(r.total, 4.41);
+  assert.equal(r.currency, 'OMR');
+});
+
+test('تثبيت الإجمالي بعد ثلاث قراءات متتالية', () => {
+  const st = C.makeStabilizer(3);
+  assert.equal(st.push(9.45), null);
+  assert.equal(st.push(9.46), null);
+  assert.equal(st.push(9.45), null);
+  assert.equal(st.push(9.45), null);
+  assert.equal(st.push(9.45), 9.45);
+});
+
+// ------------------------------------------------------------ النسخ الاحتياطي وواجهة Swift
+test('النسخة الاحتياطية تُستعاد كما هي', () => {
+  const s = fresh();
+  C.addTxn(s, { type: 'debit', amount: 5, date: at(3) }, NOW);
+  C.addGoal(s, { name: 'سفر', target: 600 });
+  const back = C.importBackup(C.exportBackup(s));
+  assert.equal(back.txns.length, 1);
+  assert.equal(back.goals[0].name, 'سفر');
+  assert.throws(() => C.importBackup('{"x":1}'));
+});
+
+test('processSms يعمل بنصوص JSON كما يستدعيه Swift', () => {
+  const out = JSON.parse(C.processSms(null, JSON.stringify({ text: 'debited OMR 2.500 at OMAN OIL', sender: 'B', receivedAt: at(15, 7) }), NOW.toISOString()));
+  assert.equal(out.status, 'added');
+  assert.equal(out.state.rev, 1);
+  assert.equal(out.txn.category, 'car');
+  assert.equal(out.txn.sub, 'fuel');
+  assert.match(out.message, /أضيف خصم 2\.500 ر\.ع/);
+  assert.ok(Array.isArray(out.plan));
+  const again = JSON.parse(C.processSms(JSON.stringify(out.state), JSON.stringify({ text: 'debited OMR 2.500 at OMAN OIL', sender: 'B', receivedAt: at(15, 7) }), NOW.toISOString()));
+  assert.equal(again.changed, false);
+});
+
+test('تنسيق المبالغ', () => {
+  assert.equal(C.formatMoney(1234.5, 'OMR'), '1,234.500 ر.ع');
+  assert.equal(C.formatMoney(-3, 'AED'), '-3.00 د.إ');
+});
+
+// ---------------------------------------------------------------- الفئات الفرعية
+test('الفئات الفرعية: السيارة والمنزل وغيرها تُخمن من اسم المتجر', () => {
+  const s = fresh();
+  const cases = [
+    ['SHELL OMAN', 'car', 'fuel'], ['بنزين', 'car', 'fuel'], ['كراج النور', 'car', 'service'], ['تواير', 'car', 'parts'],
+    ['كهرباء مزون', 'home', 'electricity'], ['مياه', 'home', 'water'], ['Awasr fiber', 'home', 'internet'], ['IKEA', 'home', 'furniture'],
+    ['حلاق', 'personal', 'barber'], ['Muscat Pharmacy', 'health', 'pharmacy'], ['NETFLIX.COM', 'fun', 'subscriptions'],
+    ['Oman Air', 'transport', 'flights'], ['Talabat', 'food', 'delivery'], ['هدية', 'social', 'gifts'], ['Pampers', 'family', 'baby']
+  ];
+  for (const [m, cat, sub] of cases) {
+    const r = C.addTxn(s, { type: 'debit', amount: 1 + Math.random(), merchant: m, date: at(10) }, NOW);
+    assert.equal(r.txn.category, cat, m);
+    assert.equal(r.txn.sub, sub, m);
+  }
+});
+
+test('الفئة الفرعية تُحفظ في ذاكرة المتجر وتُمسح إن لم تتبع الفئة', () => {
+  const s = fresh();
+  const r = C.addTxn(s, { type: 'debit', amount: 4, merchant: 'Al Noor', category: 'car', sub: 'wash', date: at(10) }, NOW);
+  assert.equal(r.txn.sub, 'wash');
+  const r2 = C.addTxn(s, { type: 'debit', amount: 5, merchant: 'Al Noor', date: at(11) }, NOW);
+  assert.equal(r2.txn.category, 'car');
+  assert.equal(r2.txn.sub, 'wash');
+  C.updateTxn(s, r2.txn.id, { category: 'food' });
+  assert.equal(s.txns.find(t => t.id === r2.txn.id).sub, '');
+});
+
+test('ترحيل البيانات القديمة: البنزين من المواصلات إلى السيارة والكهرباء إلى المنزل', () => {
+  const old = { settings: { limits: { transport: 40 } }, txns: [
+    { id: 'a', type: 'debit', amount: 5, currency: 'OMR', category: 'transport', merchant: 'OMAN OIL', date: at(3) },
+    { id: 'b', type: 'debit', amount: 20, currency: 'OMR', category: 'bills', merchant: 'Electricity bill', date: at(4) },
+    { id: 'c', type: 'debit', amount: 3, currency: 'OMR', category: 'transport', merchant: 'Careem', date: at(5) }
+  ] };
+  const s = C.migrate(old);
+  assert.deepEqual(s.txns.map(t => t.category + '/' + t.sub), ['car/fuel', 'home/electricity', 'transport/taxi']);
+  assert.equal(s.settings.limits.car, 40);
+});
+
+// ---------------------------------------------------------------- الالتزامات الثابتة
+test('الالتزامات تُخصم من الراتب ولا تُحسب من المصروفات', () => {
+  const s = fresh({ income: 800, budget: 0, savings: 90 });
+  const rent = C.addFixed(s, { name: 'الإيجار', amount: 150, every: 1, day: 1 });
+  C.addFixed(s, { name: 'المدرسة', amount: 50, every: 1, day: 26 });
+  const plan = C.budgetPlan(s);
+  assert.equal(plan.fixedTotal, 200);
+  assert.equal(plan.available, 510);
+  const r = C.addTxn(s, { type: 'debit', amount: 150, category: 'fixed', fixedId: rent.id, merchant: 'الإيجار', date: at(1, 10) }, NOW);
+  assert.equal(r.txn.fixed, true);
+  assert.equal(C.isSpend(r.txn), false);
+  C.addTxn(s, { type: 'debit', amount: 10, category: 'food', date: at(2) }, NOW);
+  const sum = C.summary(s, NOW);
+  assert.equal(sum.spent, 10);
+  assert.equal(sum.budget, 510);
+  const st = Object.fromEntries(sum.fixedItems.map(f => [f.name, f.status]));
+  assert.equal(st['الإيجار'], 'paid');
+  assert.notEqual(st['المدرسة'], 'paid');
+});
+
+test('رسالة البنك بمبلغ الالتزام قرب موعده تُطابق الالتزام', () => {
+  const s = fresh({ income: 800 });
+  C.addFixed(s, { name: 'الجمعية', amount: 100, every: 1, day: 14 });
+  const r = C.ingestSms(s, { text: 'Your account was debited OMR 100.000 transfer to SALIM', sender: 'Bank', receivedAt: at(14, 9) }, NOW);
+  assert.equal(r.txn.fixed, true);
+  assert.equal(C.summary(s, NOW).spent, 0);
+});

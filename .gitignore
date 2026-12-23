@@ -1,0 +1,13 @@
+# Xcode
+ios/*.xcodeproj/
+ios/build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+out/
+*.ipa
+# النظام
+.DS_Store
+Thumbs.db
+node_modules/
+.claude/
