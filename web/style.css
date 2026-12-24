@@ -304,3 +304,6 @@ textarea.in { min-height: 110px; resize: vertical; }
   .card { break-inside: avoid; box-shadow: none !important; border: 1px solid #ddd; }
   .num { font-variant-numeric: tabular-nums; }
 }
+
+/* رصيد سالب */
+.num.neg { color: var(--bad); }

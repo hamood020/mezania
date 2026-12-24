@@ -417,6 +417,90 @@
     return h + '</div>';
   }
 
+  // ------------------------------------------------------------ الحسابات والمحافظ
+  var ACC_ICON = { bank: '🏦', cash: '💵', card: '💳', wallet: '📲' };
+  function accountsSection() {
+    var bals = C.accountBalances(state);
+    var active = bals.filter(function (b) { return !b.archived; });
+    var h = T('<div class="sec"><h2>الحسابات والمحافظ</h2><button class="more" id="acc-add">+ إضافة</button></div>');
+    if (!active.length) {
+      return h + T('<div class="empty">أضف حساباتك (بنك، نقد، بطاقة) لتتابع رصيد كل واحد، وتسجّل التحويلات بينها دون أن تُحسب دخلا أو مصروفا.<br><button id="acc-add2">إضافة أول حساب</button></div>');
+    }
+    var total = active.reduce(function (a, b) { return a + b.inBase; }, 0);
+    h += '<div class="card">';
+    h += active.map(function (b) {
+      return '<button class="lrow" data-account="' + esc(b.id) + '"><span class="li">' + (ACC_ICON[b.type] || '🏦') + '</span>' +
+        '<span class="grow"><span>' + esc(b.name) + '</span><span class="small muted" style="display:block">' + esc(b.typeName) + '</span></span>' +
+        '<span class="num' + (b.balance < 0 ? ' neg' : '') + '">' + (hidden() ? '•••' : esc(plain(b.balance, b.currency))) + '</span>' + icon('chev') + '</button>';
+    }).join('');
+    h += T('<div class="line total" style="padding:10px 2px 2px"><span>المجموع</span><b>') + money(total) + '</b></div></div>';
+    if (active.length >= 2) h += T('<button class="btn ghost" id="tr-open" style="margin-top:8px">↔ تحويل بين الحسابات</button>');
+    return h;
+  }
+  function openAccount(id) {
+    var a = state.accounts.find(function (x) { return x.id === id; }) || { name: '', type: 'bank', currency: cur(), opening: '', archived: false };
+    openSheet('<h2>' + (id ? T('تعديل الحساب') : T('حساب جديد')) + '</h2>' +
+      field(T('الاسم'), '<input class="in" id="ac-name" value="' + esc(a.name) + T('" placeholder="بنك مسقط، نقد، فيزا">')) +
+      '<div class="grid2">' +
+      field(T('النوع'), '<select class="in" id="ac-type">' + Object.keys(C.ACCOUNT_TYPES).map(function (k) { return '<option value="' + k + '"' + (k === a.type ? ' selected' : '') + '>' + esc(C.accountTypeName(k)) + '</option>'; }).join('') + '</select>') +
+      field(T('العملة'), '<select class="in" id="ac-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === a.currency ? ' selected' : '') + '>' + C.curShort(k) + '</option>'; }).join('') + '</select>') +
+      '</div>' +
+      field(T('الرصيد الافتتاحي'), numInput('ac-opening', a.opening, '0')) +
+      (id ? '<label class="toggle"><div><div>' + T('مؤرشف') + '</div><div class="small muted">' + T('يُخفى من القوائم') + '</div></div><span class="switch"><input type="checkbox" id="ac-arch"' + (a.archived ? ' checked' : '') + '><i></i></span></label>' : '') +
+      '<button class="btn" id="ac-save" data-id="' + esc(id || '') + T('">حفظ</button>') +
+      (id ? '<button class="btn danger" id="ac-del" data-id="' + esc(id) + T('">حذف الحساب</button>') : ''));
+  }
+  function openTransfer() {
+    var accs = state.accounts.filter(function (a) { return !a.archived; });
+    if (accs.length < 2) return toast(T('تحتاج حسابين على الأقل'));
+    function opts(sel) { return accs.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join(''); }
+    openSheet(T('<h2>تحويل بين الحسابات</h2><p class="muted small" style="margin-top:-6px">لا يُحسب دخلا ولا مصروفا؛ ينقل الرصيد فقط.</p>') +
+      '<div class="grid2">' +
+      field(T('من'), '<select class="in" id="tr-from">' + opts(accs[0].id) + '</select>') +
+      field(T('إلى'), '<select class="in" id="tr-to">' + opts(accs[1].id) + '</select>') + '</div>' +
+      '<div class="grid2">' + field(T('المبلغ'), numInput('tr-amount', '', '0.000')) +
+      field(T('العملة'), '<select class="in" id="tr-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === cur() ? ' selected' : '') + '>' + C.curShort(k) + '</option>'; }).join('') + '</select>') + '</div>' +
+      field(T('التاريخ'), '<input class="in" type="datetime-local" id="tr-date" value="' + localInput(new Date().toISOString()) + '">') +
+      field(T('ملاحظة'), '<input class="in" id="tr-note" value="">') +
+      T('<button class="btn" id="tr-save">تحويل</button>'));
+  }
+
+  // ------------------------------------------------------------ الاشتراكات
+  function subscriptionsSection() {
+    var r = C.subscriptionsSummary(state, new Date());
+    var h = T('<div class="sec"><h2>الاشتراكات</h2><button class="more" id="sub-add">+ إضافة</button></div>');
+    if (!r.count) {
+      return h + T('<div class="empty">تابع اشتراكاتك الشهرية (بث، جوال، نادي…) بيوم فوترتها، فتعرف متى تُخصم ومجموعها، وتلغي ما لا تستخدمه.<br><button id="sub-add2">إضافة أول اشتراك</button></div>');
+    }
+    h += T('<div class="small muted" style="margin:-4px 4px 8px">مجموعها الشهري ') + money(r.monthlyTotal) + T(' · سنويا ') + money(r.yearlyTotal) + '</div>';
+    var chip = { paid: ['ok', '✓'], late: ['bad', '•'], due: ['muted', '•'] };
+    h += '<div class="card">' + r.items.map(function (it) {
+      var c = chip[it.status] || chip.due;
+      return '<button class="lrow" data-subedit="' + esc(it.id) + '"><span class="li">' + (C.CAT[it.category] ? C.CAT[it.category].icon : '🔁') + '</span>' +
+        '<span class="grow"><span>' + esc(it.name) + '</span><span class="small muted" style="display:block">' + esc(it.everyLabel) + (it.day ? T(' · يوم ') + it.day : '') + '</span></span>' +
+        '<span style="text-align:left"><span class="num" style="display:block">' + (hidden() ? '•••' : esc(plain(it.amount, it.currency))) + '</span>' +
+        '<span class="small ' + c[0] + '">' + c[1] + ' ' + T(it.status === 'paid' ? 'دُفع' : it.status === 'late' ? 'متأخر' : 'مستحق') + '</span></span>' + icon('chev') + '</button>';
+    }).join('') + '</div>';
+    return h;
+  }
+  function openSubscription(id) {
+    var list = (state.settings.subs || []);
+    var s = list.find(function (x) { return x.id === id; }) || { name: '', amount: '', currency: cur(), every: 1, day: null, category: 'fun', statementDay: null, minPayment: '', active: true };
+    var cats = C.CATEGORIES.filter(function (c) { return c.type === 'debit' && c.id !== 'fixed'; });
+    openSheet('<h2>' + (id ? T('تعديل الاشتراك') : T('اشتراك جديد')) + '</h2>' +
+      field(T('الاسم'), '<input class="in" id="sb-name" value="' + esc(s.name) + T('" placeholder="Netflix، نادي، إنترنت">')) +
+      '<div class="grid2">' + field(T('المبلغ'), numInput('sb-amount', s.amount, '0.000')) +
+      field(T('العملة'), '<select class="in" id="sb-cur">' + Object.keys(C.CURRENCIES).map(function (k) { return '<option value="' + k + '"' + (k === (s.currency || cur()) ? ' selected' : '') + '>' + C.curShort(k) + '</option>'; }).join('') + '</select>') + '</div>' +
+      '<div class="grid2">' + field(T('يتكرر'), '<select class="in" id="sb-every">' + Object.keys(C.EVERY).map(function (k) { return '<option value="' + k + '"' + (+k === (+s.every || 1) ? ' selected' : '') + '>' + C.EVERY[k] + '</option>'; }).join('') + '</select>') +
+      field(T('يوم الفوترة'), T('<select class="in" id="sb-day"><option value="">غير محدد</option>') + range(1, 31).map(function (d) { return '<option' + (d === +s.day ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') + '</div>' +
+      field(T('الفئة'), '<select class="in" id="sb-cat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === s.category ? ' selected' : '') + '>' + c.icon + ' ' + esc(c.name) + '</option>'; }).join('') + '</select>') +
+      '<div class="grid2">' + field(T('يوم كشف الحساب (بطاقة)'), T('<select class="in" id="sb-stmt"><option value="">—</option>') + range(1, 31).map(function (d) { return '<option' + (d === +s.statementDay ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') +
+      field(T('الحد الأدنى للسداد'), numInput('sb-min', s.minPayment, '0')) + '</div>' +
+      T('<div class="hint">يوم كشف الحساب والحد الأدنى للبطاقات الائتمانية، اختياريان.</div>') +
+      '<button class="btn" id="sb-save" data-id="' + esc(id || '') + T('">حفظ</button>') +
+      (id ? '<button class="btn danger" id="sb-del" data-id="' + esc(id) + T('">حذف الاشتراك</button>') : ''));
+  }
+
   // ------------------------------------------------------------ الميزانية
   function viewBudget() {
     var st = state.settings, s = C.summary(state, new Date());
@@ -429,6 +513,7 @@
       '</div><button class="edit" id="b-edit">' + icon('edit') + T('تعديل الراتب والادخار</button>');
     var h = header({ title: T('الميزانية'), right: eyeBtn(), body: body });
     h += '<div class="body">';
+    h += accountsSection();
 
     var items = s.fixedItems;
     var paid = items.filter(function (f) { return f.status === 'paid'; });
@@ -450,6 +535,8 @@
           (lim > 0 ? '<div class="bar" style="margin:4px 0 0"><div class="track" style="margin:0"><div class="fill ' + (f > 1 ? 'bad' : f >= 0.8 ? 'warn' : '') + '" style="width:' + Math.min(100, f * 100) + '%"></div></div></div>' : '') +
           '</div><input class="in n" style="width:92px;padding:8px 10px" inputmode="decimal" data-limit="' + c.id + '" value="' + (lim || '') + T('" placeholder="بلا حد"></div>');
       }).join('') + T('<button class="btn" id="b-limits" style="margin-top:6px">حفظ الحدود</button></div>');
+
+    h += subscriptionsSection();
 
     h += T('<div class="sec"><h2>أهداف الادخار</h2><button class="more" id="g-add">+ هدف</button></div>');
     h += state.goals.length ? state.goals.map(function (g) {
@@ -632,6 +719,11 @@
     h += '<div id="f-subs">' + subPicker(chosen, sub) + '</div>';
     h += '<div id="f-fixed"' + (chosen === 'fixed' ? '' : ' hidden') + '>' + fixedPicker(t.fixedId) + '</div>';
     h += field(T('المتجر أو الجهة'), '<input class="in" id="f-merchant" value="' + esc(t.merchant || '') + T('" placeholder="لولو">'));
+    if (state.accounts.length) {
+      h += field(T('الحساب'), T('<select class="in" id="f-account"><option value="">بدون تحديد</option>') + state.accounts.filter(function (a) { return !a.archived; }).map(function (a) {
+        return '<option value="' + esc(a.id) + '"' + (a.id === t.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>';
+      }).join('') + '</select>');
+    }
     h += field(T('التاريخ'), '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
     h += field(T('ملاحظة'), '<input class="in" id="f-note" value="' + esc(t.note || '') + '">');
     h += '<button class="btn" id="f-save" data-id="' + esc(editing ? t.id : '') + '" data-src="' + esc(source || 'manual') + '">' + (editing ? T('حفظ التعديل') : T('حفظ')) + '</button>';
@@ -666,6 +758,7 @@
       sub: (function () { var x = $('#f-subs .on'); return x ? x.dataset.sub : ''; })(),
       fixedId: cat && cat.dataset.c === 'fixed' && fx ? fx.value : undefined,
       merchant: $('#f-merchant').value.trim(),
+      accountId: (function () { var x = $('#f-account'); return x ? x.value : undefined; })(),
       date: $('#f-date').value ? new Date($('#f-date').value).toISOString() : new Date().toISOString(),
       note: $('#f-note').value.trim()
     };
@@ -735,6 +828,8 @@
     if (el.dataset.tx) return openEdit(el.dataset.tx);
     if (el.dataset.goal) return openGoal(el.dataset.goal);
     if (el.dataset.fixed) return openFixed(el.dataset.fixed);
+    if (el.dataset.account) return openAccount(el.dataset.account);
+    if (el.dataset.subedit) return openSubscription(el.dataset.subedit);
     if (el.dataset.m) return openAdd(el.dataset.m);
     if (el.dataset.c) {
       el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); });
@@ -876,6 +971,43 @@
     'x-del': function (el) {
       if (!confirm(T('حذف هذا الالتزام؟ تبقى دفعاته المسجلة.'))) return;
       C.deleteFixed(state, el.dataset.id); closeSheet(); save(T('حُذف الالتزام')).then(render);
+    },
+    'acc-add': function () { openAccount(null); },
+    'acc-add2': function () { openAccount(null); },
+    'ac-save': function (el) {
+      var p = { name: $('#ac-name').value.trim() || T('حساب'), type: $('#ac-type').value, currency: $('#ac-cur').value, opening: num($('#ac-opening').value) };
+      var arch = $('#ac-arch'); if (arch) p.archived = arch.checked;
+      if (el.dataset.id) C.updateAccount(state, el.dataset.id, p); else C.addAccount(state, p);
+      closeSheet(); save(T('حُفظ الحساب')).then(render);
+    },
+    'ac-del': function (el) {
+      if (!confirm(T('حذف هذا الحساب؟ تبقى حركاته لكنها تفقد ارتباطها به، وتُحذف التحويلات المرتبطة.'))) return;
+      C.deleteAccount(state, el.dataset.id); closeSheet(); save(T('حُذف الحساب')).then(render);
+    },
+    'tr-open': function () { openTransfer(); },
+    'tr-save': function () {
+      var from = $('#tr-from').value, to = $('#tr-to').value;
+      if (from === to) return toast(T('اختر حسابين مختلفين'));
+      var amount = num($('#tr-amount').value);
+      if (!(amount > 0)) return toast(T('أدخل المبلغ'));
+      var r = C.addTransfer(state, { from: from, to: to, amount: amount, currency: $('#tr-cur').value,
+        date: $('#tr-date').value ? new Date($('#tr-date').value).toISOString() : new Date().toISOString(), note: $('#tr-note').value.trim() }, new Date());
+      if (r.status !== 'added') return toast(T('تعذّر التحويل'));
+      closeSheet(); save(T('سُجّل التحويل')).then(function (ok) { if (ok) call('haptic', 'success'); render(); });
+    },
+    'sub-add': function () { openSubscription(null); },
+    'sub-add2': function () { openSubscription(null); },
+    'sb-save': function (el) {
+      var stmt = $('#sb-stmt').value;
+      var p = { name: $('#sb-name').value.trim() || T('اشتراك'), amount: num($('#sb-amount').value), currency: $('#sb-cur').value,
+        every: +$('#sb-every').value, day: $('#sb-day').value ? +$('#sb-day').value : null, category: $('#sb-cat').value,
+        statementDay: stmt ? +stmt : null, minPayment: num($('#sb-min').value) };
+      if (el.dataset.id) C.updateSub(state, el.dataset.id, p); else C.addSub(state, p);
+      closeSheet(); save(T('حُفظ الاشتراك')).then(render);
+    },
+    'sb-del': function (el) {
+      if (!confirm(T('حذف هذا الاشتراك؟'))) return;
+      C.deleteSub(state, el.dataset.id); closeSheet(); save(T('حُذف الاشتراك')).then(render);
     },
     'g-add': function () { openGoal(null); },
     'g-save': function (el) {
