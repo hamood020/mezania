@@ -32,6 +32,13 @@
       return true;
     },
     importBackup: function () { return null; },
+    exportFile: function (a) {
+      var blob = new Blob(['﻿' + a.text], { type: (a.mime || 'text/plain') + ';charset=utf-8' });
+      var u = URL.createObjectURL(blob), el = document.createElement('a');
+      el.href = u; el.download = a.name; el.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      return true;
+    },
+    printReport: function () { window.print(); return true; },
     haptic: function () { return true; },
     openShortcuts: function () { toast(T('يفتح تطبيق الاختصارات على الآيفون')); return true; },
     setLanguage: function () { return true; }
@@ -64,6 +71,7 @@
   var state = C.defaultState();
   var tab = 'home';
   var txFilter = { q: '', type: 'all' };
+  var anRange = 'period'; // فترة شاشة التحليل: period | week | month | year
 
   function save(msg) {
     state.rev = (state.rev || 0) + 1;
@@ -346,11 +354,46 @@
     }).join('') + '</div>';
   }
 
+  // منتقي الفترة: دورة الراتب، أسبوع، شهر ميلادي، سنة
+  function rangePicker() {
+    var opts = [['period', T('الدورة')], ['week', T('أسبوع')], ['month', T('شهر')], ['year', T('سنة')]];
+    return '<div class="seg anseg" role="tablist" aria-label="' + esc(T('فترة التحليل')) + '">' + opts.map(function (o) {
+      return '<button role="tab" aria-selected="' + (anRange === o[0]) + '" data-anr="' + o[0] + '" class="' + (anRange === o[0] ? 'on' : '') + '">' + esc(o[1]) + '</button>';
+    }).join('') + '</div>';
+  }
+  function rangeSummaryCard() {
+    var r = C.rangeOf(state, anRange, new Date());
+    var sum = C.rangeSummary(state, r.start, r.end);
+    return '<div class="card"><div class="row between" style="margin-bottom:8px"><b>' + T('ملخص الفترة') + '</b>' +
+      '<span class="small muted">' + sum.count + T(' حركة · ') + sum.days + T(' يوم') + '</span></div>' +
+      '<div class="line"><span class="k">' + T('المصروف') + '</span><span>' + money(sum.spent) + '</span></div>' +
+      '<div class="line"><span class="k">' + T('الدخل') + '</span><span>' + money(sum.income) + '</span></div>' +
+      '<div class="line"><span class="k">' + T('متوسط اليوم') + '</span><span>' + money(sum.dailyAverage) + '</span></div>' +
+      '<div class="line total"><span>' + T('الصافي') + '</span><b>' + money(sum.net) + '</b></div></div>';
+  }
+  // متوسط الصرف حسب يوم الأسبوع — أعمدة بسيطة تكشف أعلى الأيام صرفا
+  function weekdayCard() {
+    var wk = C.weekdayAverages(state, new Date(), 8);
+    var max = Math.max.apply(null, wk.map(function (x) { return x.average; }).concat([0.0001]));
+    var top = wk.slice().sort(function (a, b) { return b.average - a.average; })[0];
+    var bars = wk.map(function (x) {
+      var pct = Math.round(x.average / max * 100);
+      var isTop = top && x.average > 0 && x.day === top.day;
+      return '<div class="wk-col"><div class="wk-bar-wrap"><div class="wk-bar ' + (isTop ? 'top' : '') + '" style="height:' + Math.max(3, pct) + '%" title="' + esc(x.name + ': ' + plain(x.average)) + '"></div></div>' +
+        '<div class="wk-lbl small muted">' + esc(x.name.slice(0, en() ? 3 : 3)) + '</div></div>';
+    }).join('');
+    return '<div class="card"><div class="row between" style="margin-bottom:10px"><b>' + T('متوسط الصرف حسب اليوم') + '</b>' +
+      '<span class="small muted">' + T('آخر 8 أسابيع') + '</span></div><div class="wk-chart">' + bars + '</div>' +
+      (top && top.average > 0 ? '<div class="small muted" style="margin-top:8px">' + T('أعلى صرفا: ') + esc(top.name) + T(' بمتوسط ') + plain(top.average) + '</div>' : '') + '</div>';
+  }
+
   function viewAnalysis() {
     var s = C.summary(state, new Date());
     var ins = C.insights(state, new Date());
     var h = header({ title: T('التحليل'), short: true, right: eyeBtn() });
     h += '<div class="body" style="margin-top:14px">';
+    h += rangePicker() + rangeSummaryCard();
+    h += weekdayCard();
     h += T('<div class="card"><div class="row between" style="margin-bottom:10px"><b>الصرف شهريا</b><span class="small muted">دون الالتزامات الثابتة</span></div>') + monthBars(s.history) + '</div>';
     h += T('<div class="card"><b style="display:block;margin-bottom:10px">التوزيع على الفئات</b>') + (s.spent > 0 ? donut(s.byCategory.filter(function (x) { return x.spent > 0; }).sort(function (a, b) { return b.spent - a.spent; }), s.spent) : T('<div class="muted small">لا مصروفات هذا الشهر بعد.</div>')) + '</div>';
     h += subBreakdown(s);
@@ -538,6 +581,8 @@
     h += T('<div class="card"><b>التنبيهات</b>') + tg.map(function (t) {
       return '<label class="toggle"><div><div>' + t[1] + '</div><div class="small muted">' + t[2] + '</div></div><span class="switch"><input type="checkbox" data-n="' + t[0] + '"' + (n[t[0]] ? ' checked' : '') + '><i></i></span></label>';
     }).join('') + T('<p class="small muted" style="margin-bottom:0">التنبيهات المجدولة تُحسب من بياناتك كلما فتحت التطبيق أو وصلت رسالة بنك.</p></div>');
+    h += T('<div class="card"><b>تصدير وتقارير</b><p class="small muted">جدول CSV لكل حركاتك (يفتح في Excel وNumbers)، أو تقرير للطباعة وحفظه PDF.</p>') +
+      '<div class="export-row">' + T('<button class="btn ghost" id="s-csv">تصدير CSV</button><button class="btn ghost" id="s-print">تقرير PDF / طباعة</button></div></div>');
     h += T('<div class="card"><b>النسخة الاحتياطية</b><p class="small muted">ملف JSON غير مشفر، فاحفظه في مكان آمن. حذف التطبيق يحذف بياناته.</p>') +
       T('<button class="btn ghost" id="s-export">حفظ نسخة احتياطية</button><button class="btn ghost" id="s-import">استعادة نسخة</button><button class="btn danger" id="s-wipe">حذف كل البيانات</button></div>');
     h += T('<p class="small muted" style="text-align:center">ميزانيتي للآيفون · الإصدار <span class="num">') + esc(window.APP_VERSION || '1.0.0') + T('</span><br>بياناتك على هاتفك فقط، والتطبيق لا يتصل بالإنترنت.</p>');
@@ -702,6 +747,7 @@
       return;
     }
     if (el.dataset.v) { txFilter.type = el.dataset.v; return render(); }
+    if (el.dataset.anr) { anRange = el.dataset.anr; return render(); }
     if (el.dataset.scan) return scan(el.dataset.scan);
     var handler = Actions[el.id];
     if (handler) handler(el);
@@ -835,6 +881,11 @@
     's-shortcuts': function () { call('openShortcuts'); },
     's-paste': function () { openAdd('sms'); },
     's-export': function () { call('exportBackup', { json: C.exportBackup(state), name: 'mezania-' + C.dayKey(new Date()) + '.json' }); },
+    's-csv': function () {
+      if (!state.txns.length) return toast(T('لا حركات للتصدير بعد'));
+      call('exportFile', { text: C.exportCSV(state), name: 'mezania-' + C.dayKey(new Date()) + '.csv', mime: 'text/csv' });
+    },
+    's-print': function () { call('printReport'); },
     's-import': function () {
       call('importBackup').then(function (txt) {
         if (!txt) return;

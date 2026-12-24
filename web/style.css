@@ -263,3 +263,44 @@ textarea.in { min-height: 110px; resize: vertical; }
 .inbox:first-of-type { border-top: 0; }
 .inbox .ok { color: var(--good, #1a8f4e); font-weight: 600; }
 .inbox .msg { margin-top: 3px; direction: ltr; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---- تحليل: ملخص الفترة ومتوسط اليوم (P3) ---- */
+.card .line { display: flex; justify-content: space-between; padding: 5px 0; font-size: 14px; }
+.card .line .k { color: var(--muted); }
+.card .line.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 9px; font-size: 15px; }
+.card .line.total b { font-size: 17px; }
+.anseg { margin-bottom: 12px; }
+.wk-chart { display: flex; align-items: flex-end; gap: 6px; height: 104px; }
+.wk-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; }
+.wk-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.wk-bar { width: 72%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: var(--brand-2); transition: height .35s ease; }
+.wk-bar.top { background: var(--brand); }
+.wk-lbl { font-size: 11px; }
+
+/* ---- تصدير وطباعة (P5) ---- */
+.export-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.export-row .btn { flex: 1; min-width: 120px; }
+
+/* ---- الوصولية (P10) ---- */
+:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; border-radius: 6px; }
+.tabbar button:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---- هياكل التحميل (P10) ---- */
+.skeleton { position: relative; overflow: hidden; background: var(--soft); border-radius: 10px; color: transparent !important; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: sk 1.2s infinite; }
+.sk-line { height: 14px; margin: 8px 0; border-radius: 7px; }
+.sk-card { height: 88px; margin: 10px 0; border-radius: var(--r); }
+@keyframes sk { 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
+
+/* ---- طباعة / PDF (P5/P9) ---- */
+@media print {
+  .tabbar, .add, .fab, #addBtn, .seg, .more, .edit, button { display: none !important; }
+  body, .body { background: #fff !important; color: #000 !important; }
+  .card { break-inside: avoid; box-shadow: none !important; border: 1px solid #ddd; }
+  .num { font-variant-numeric: tabular-nums; }
+}
