@@ -52,11 +52,19 @@ jobs:
           cp -R ios/build/Build/Products/Release-iphoneos/Mezania.app out/Payload/
           (cd out && zip -qry "Mezania-$VERSION-unsigned.ipa" Payload)
           echo "IPA=out/Mezania-$VERSION-unsigned.ipa" >> "$GITHUB_ENV"
+          # نسخة لمتاجر التوقيع: بلا ودجت، لأن كثيرا منها لا يوقّع الإضافات فيفشل التثبيت
+          mkdir -p out/lite/Payload
+          cp -R out/Payload/Mezania.app out/lite/Payload/
+          rm -rf out/lite/Payload/Mezania.app/PlugIns
+          (cd out/lite && zip -qry "../Mezania-$VERSION-lite-unsigned.ipa" Payload)
+          echo "LITE=out/Mezania-$VERSION-lite-unsigned.ipa" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: Mezania-unsigned-ipa
-          path: ${{ env.IPA }}
+          path: |
+            ${{ env.IPA }}
+            ${{ env.LITE }}
       - name: النشر في Releases
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
@@ -64,8 +72,8 @@ jobs:
         run: |
           TAG="v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$IPA" --clobber
+            gh release upload "$TAG" "$IPA" "$LITE" --clobber
           else
-            gh release create "$TAG" "$IPA" --title "ميزانيتي $VERSION" \
-              --notes "ملف IPA غير موقّع. وقّعه بشهادتك ثم ثبّته على الآيفون. راجع README."
+            gh release create "$TAG" "$IPA" "$LITE" --title "ميزانيتي $VERSION" \
+              --notes "ملفان غير موقّعين: الكامل فيه الودجت، ونسخة lite بلا ودجت لمتاجر التوقيع إن فشل تثبيت الكامل. راجع README."
           fi
