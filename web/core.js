@@ -567,6 +567,7 @@
       source: p.source || 'manual',
       account: p.account || '',
       accountId: p.accountId || '',
+      receipt: p.receipt || '',
       balance: p.balance == null ? null : p.balance,
       linked: false,
       fixed: category === 'fixed'
@@ -619,7 +620,7 @@
   function updateTxn(state, id, patch) {
     var t = state.txns.find(function (x) { return x.id === id; });
     if (!t) return null;
-    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note', 'accountId'].forEach(function (k) {
+    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note', 'accountId', 'receipt'].forEach(function (k) {
       if (patch[k] !== undefined) t[k] = k === 'amount' ? round(+patch[k], 3) : k === 'date' ? new Date(patch[k]).toISOString() : patch[k];
     });
     if (t.sub && !subName(t.category, t.sub)) t.sub = '';
@@ -1563,6 +1564,34 @@
     return JSON.stringify(plan(state, nowIso ? new Date(nowIso) : new Date()));
   }
 
+  // إضافة سريعة بلغة طبيعية: «قهوة 1.5» → مصروف 1.5 باسم «قهوة» وفئة مخمَّنة.
+  // يستعملها الحقل السريع في الواجهة واختصار Siri، بالمنطق نفسه.
+  function quickAdd(state, text, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var norm = normalize(text || '').trim();
+    var m = norm.match(new RegExp(NUM));
+    if (!m) return { status: 'no_amount', notifications: [] };
+    var amount = toNumber(m[0]);
+    if (!(amount > 0)) return { status: 'no_amount', notifications: [] };
+    var name = norm.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
+    var r = addTxn(state, { type: 'debit', amount: amount, currency: state.settings.currency,
+      merchant: name, category: name ? guessCategory(name, 'debit') : 'other', source: 'manual', date: now.toISOString() }, now);
+    return r;
+  }
+  function quickAddJSON(stateJson, text, nowIso) {
+    var state = migrate(stateJson ? JSON.parse(stateJson) : null);
+    var now = nowIso ? new Date(nowIso) : new Date();
+    var r = quickAdd(state, text, now);
+    var ok = r.status === 'added' || r.status === 'linked';
+    if (ok) state.rev = (state.rev || 0) + 1;
+    var t = r.txn, base = state.settings.currency;
+    var message = ok ? L('أضيف ', 'Added ') + formatMoney(amt(t, base), base) + (t.merchant ? L(' — ', ' — ') + t.merchant : '')
+      : L('اكتب المبلغ مع الوصف، مثل: قهوة 1.5', 'Type an amount with a name, e.g. coffee 1.5');
+    return JSON.stringify({ changed: ok, state: state, status: r.status, txn: t || null,
+      message: message, notifications: r.notifications || [], plan: plan(state, now) });
+  }
+
   function receiptJSON(text, base) { return JSON.stringify(parseReceipt(text, { base: base || 'OMR' })); }
 
   return {
@@ -1583,6 +1612,7 @@
     budgetPlan: budgetPlan, addFixed: addFixed, updateFixed: updateFixed, deleteFixed: deleteFixed, matchFixed: matchFixed, isSpend: isSpend,
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
     rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
-    processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult
+    processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult,
+    quickAdd: quickAdd, quickAddJSON: quickAddJSON
   };
 });

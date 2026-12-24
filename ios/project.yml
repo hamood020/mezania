@@ -19,6 +19,8 @@ targets:
       - path: ../web
         type: folder
         buildPhase: resources
+    dependencies:
+      - target: MezaniaWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: om.mezania.app
@@ -28,4 +30,18 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+  MezaniaWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MezaniaWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: om.mezania.app.widget
+        PRODUCT_NAME: MezaniaWidget
+        CODE_SIGN_ENTITLEMENTS: MezaniaWidget/MezaniaWidget.entitlements
+        INFOPLIST_FILE: MezaniaWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
         ENABLE_USER_SCRIPT_SANDBOXING: NO

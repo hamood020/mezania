@@ -58,7 +58,19 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let presenter, let image = await Pickers.pickImage(from: presenter),
                   let cg = image.cgImage else { return (NSNull(), nil) }
             let text = await OCR.text(from: cg)
-            return (Engine.shared.parseReceipt(text, base: base), nil)
+            var parsed = Engine.shared.parseReceipt(text, base: base)
+            // احفظ صورة الإيصال وأرفق اسمها لتُخزَّن مع الحركة (txn.receipt)
+            let rid = (dict["id"] as? String) ?? UUID().uuidString
+            if let name = ReceiptStore.save(image, id: rid) { parsed["receipt"] = name }
+            return (parsed, nil)
+
+        case "getReceipt":
+            guard let name = dict["receipt"] as? String ?? (args as? String) else { return (NSNull(), nil) }
+            return (orNull(ReceiptStore.dataURL(name)), nil)
+
+        case "deleteReceipt":
+            if let name = dict["receipt"] as? String ?? (args as? String) { ReceiptStore.delete(name) }
+            return (true, nil)
 
         case "pickPDF":
             guard let presenter, let url = await Pickers.pickDocument(from: presenter, types: [.pdf]) else { return (NSNull(), nil) }
@@ -73,6 +85,28 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "importBackup":
             guard let presenter, let url = await Pickers.pickDocument(from: presenter, types: [.json, .plainText]) else { return (NSNull(), nil) }
             return (orNull(try? String(contentsOf: url, encoding: .utf8)), nil)
+
+        case "exportFile":
+            guard let presenter, let text = dict["text"] as? String else { return (false, nil) }
+            let name = dict["name"] as? String ?? "mezania-export.csv"
+            return (Pickers.share(text: text, fileName: name, from: presenter), nil)
+
+        case "printReport":
+            guard let presenter, let webView else { return (false, nil) }
+            let info = UIPrintInfo.printInfo()
+            info.outputType = .general
+            info.jobName = "Mezania"
+            let controller = UIPrintInteractionController.shared
+            controller.printInfo = info
+            controller.printFormatter = webView.viewPrintFormatter()
+            // في iPad يلزم مصدر للعرض المنبثق
+            if let pop = presenter.view { controller.present(from: pop.bounds, in: pop, animated: true, completionHandler: nil) }
+            else { controller.present(animated: true, completionHandler: nil) }
+            return (true, nil)
+
+        case "updateWidget":
+            WidgetShared.write(dict)
+            return (true, nil)
 
         case "haptic":
             UINotificationFeedbackGenerator().notificationOccurred(.success)

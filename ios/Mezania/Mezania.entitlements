@@ -9,5 +9,9 @@
 <dict>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)om.mezania.app</string>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.om.mezania.app</string>
+	</array>
 </dict>
 </plist>

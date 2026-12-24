@@ -87,7 +87,16 @@
       return true;
     });
   }
-  function reschedule() { call('schedule', C.plan(state, new Date())); }
+  function reschedule() {
+    call('schedule', C.plan(state, new Date()));
+    pushWidget();
+  }
+  // لقطة صغيرة لودجت الشاشة الرئيسية (الأرقام تُحسب هنا، ويخزنها Swift في مجموعة التطبيقات)
+  function pushWidget() {
+    var s = C.summary(state, new Date());
+    call('updateWidget', { todaySpent: s.todaySpent, dailyLimit: s.dailyLimit, todayLeft: s.todayLeft,
+      remaining: s.remaining, budget: s.budget, spent: s.spent, currency: s.currency, hideAmounts: hidden() });
+  }
   function notifyAll(list) { (list || []).forEach(function (n) { call('notify', n); }); }
 
   window.onNativeEvent = function (name, data) {
@@ -780,13 +789,10 @@
   document.addEventListener('submit', function (e) {
     if (e.target.id !== 'quick') return;
     e.preventDefault();
-    var text = $('#quickText').value.trim().replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace('٫', '.');
-    var m = text.match(/(\d+(?:[.,]\d+)?)/);
-    if (!m) return toast(T('اكتب المبلغ مع الوصف، مثل: بنزين 5'));
-    var amount = num(m[1]), name = text.replace(m[0], '').replace(/\s+/g, ' ').trim();
-    if (!(amount > 0)) return toast(T('أدخل المبلغ'));
-    var r = C.addTxn(state, { type: 'debit', amount: amount, currency: cur(), merchant: name, category: name ? C.guessCategory(name, 'debit') : 'other', source: 'manual', date: new Date().toISOString() }, new Date());
-    save(T('أضيف: ') + (name || T('مصروف')) + ' ' + plain(amount)).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
+    var raw = $('#quickText').value;
+    var r = C.quickAdd(state, raw, new Date());
+    if (r.status === 'no_amount' || r.status === 'invalid') return toast(T('اكتب المبلغ مع الوصف، مثل: بنزين 5'));
+    save(C.describeResult(state, r)).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
   });
 
   function markPaid(id) {

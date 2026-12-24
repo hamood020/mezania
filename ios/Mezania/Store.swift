@@ -94,6 +94,38 @@ final class Store {
         return outcome
     }
 
+    /// إضافة سريعة بلغة طبيعية من Siri، دون فتح التطبيق. المنطق نفسه في core.js.
+    func quickAdd(text: String) -> IngestOutcome {
+        var outcome = IngestOutcome(message: Lang.t("اكتب المبلغ مع الوصف", "Type an amount with a name"), changed: false)
+        var notifications: [[String: Any]] = []
+        var plan: [[String: Any]] = []
+        var newState: String?
+
+        queue.sync {
+            let disk = readDisk()
+            guard let r = Engine.shared.quickAdd(stateJson: disk, text: text) else { return }
+            outcome.message = r["message"] as? String ?? outcome.message
+            notifications = r["notifications"] as? [[String: Any]] ?? []
+            plan = r["plan"] as? [[String: Any]] ?? []
+            if r["changed"] as? Bool == true,
+               let state = r["state"],
+               let data = try? JSONSerialization.data(withJSONObject: state),
+               let json = String(data: data, encoding: .utf8) {
+                writeDisk(json)
+                newState = json
+                outcome.changed = true
+            }
+        }
+
+        if let newState { ICloudSync.shared.push(newState) }
+        notifications.forEach { Notifier.post($0) }
+        if outcome.changed { Notifier.replacePlan(plan) }
+        if let newState {
+            Task { @MainActor in WebBridge.shared.sendEvent("stateChanged", newState) }
+        }
+        return outcome
+    }
+
     // MARK: - الملف
 
     private func readDisk() -> String? {
