@@ -89,13 +89,6 @@
   }
   function reschedule() {
     call('schedule', C.plan(state, new Date()));
-    pushWidget();
-  }
-  // لقطة صغيرة لودجت الشاشة الرئيسية (الأرقام تُحسب هنا، ويخزنها Swift في مجموعة التطبيقات)
-  function pushWidget() {
-    var s = C.summary(state, new Date());
-    call('updateWidget', { todaySpent: s.todaySpent, dailyLimit: s.dailyLimit, todayLeft: s.todayLeft,
-      remaining: s.remaining, budget: s.budget, spent: s.spent, currency: s.currency, hideAmounts: hidden() });
   }
   function notifyAll(list) { (list || []).forEach(function (n) { call('notify', n); }); }
 

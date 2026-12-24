@@ -104,10 +104,6 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             else { controller.present(animated: true, completionHandler: nil) }
             return (true, nil)
 
-        case "updateWidget":
-            WidgetShared.write(dict)
-            return (true, nil)
-
         case "haptic":
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return (true, nil)
