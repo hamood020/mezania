@@ -488,11 +488,17 @@
       },
       txns: [],
       goals: [],
+      accounts: [],
       merchants: {},
       notified: {},
       seen: []
     };
   }
+
+  // محفظة/حساب: بنك، نقد، بطاقة، أو محفظة إلكترونية. الرصيد = الافتتاحي + الوارد - الصادر.
+  var ACCOUNT_TYPES = { bank: 'حساب بنكي', cash: 'نقد', card: 'بطاقة', wallet: 'محفظة إلكترونية' };
+  var ACCOUNT_TYPES_EN = { bank: 'Bank account', cash: 'Cash', card: 'Card', wallet: 'E-wallet' };
+  function accountTypeName(k) { return (LANG === 'en' ? ACCOUNT_TYPES_EN : ACCOUNT_TYPES)[k] || k; }
 
   function migrate(s) {
     var d = defaultState();
@@ -504,7 +510,13 @@
     s.settings.limits = s.settings.limits || {};
     if (!Array.isArray(s.settings.fixed)) s.settings.fixed = [];
     s.settings.savings = +s.settings.savings || 0;
-    ['txns', 'goals', 'seen'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    ['txns', 'goals', 'seen', 'accounts'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    // تطبيع الحسابات: نوع صالح، عملة، رصيد افتتاحي رقمي
+    s.accounts = s.accounts.map(function (a) {
+      return { id: a.id || newId(), name: String(a.name || L('حساب', 'Account')).slice(0, 40),
+        type: ACCOUNT_TYPES[a.type] ? a.type : 'bank', currency: CURRENCIES[a.currency] ? a.currency : s.settings.currency,
+        opening: +a.opening || 0, archived: !!a.archived };
+    });
     ['merchants', 'notified'].forEach(function (k) { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     if (!s.catsV2) {
       s.txns.forEach(function (t) {
@@ -554,6 +566,7 @@
       note: p.note || '',
       source: p.source || 'manual',
       account: p.account || '',
+      accountId: p.accountId || '',
       balance: p.balance == null ? null : p.balance,
       linked: false,
       fixed: category === 'fixed'
@@ -606,7 +619,7 @@
   function updateTxn(state, id, patch) {
     var t = state.txns.find(function (x) { return x.id === id; });
     if (!t) return null;
-    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note'].forEach(function (k) {
+    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note', 'accountId'].forEach(function (k) {
       if (patch[k] !== undefined) t[k] = k === 'amount' ? round(+patch[k], 3) : k === 'date' ? new Date(patch[k]).toISOString() : patch[k];
     });
     if (t.sub && !subName(t.category, t.sub)) t.sub = '';
@@ -739,7 +752,7 @@
   function periodTotals(state, period) {
     var base = state.settings.currency, spent = 0, income = 0, fixed = 0, cats = {};
     state.txns.forEach(function (t) {
-      if (!inRange(t, period.start, period.end)) return;
+      if (!inRange(t, period.start, period.end) || t.internal) return;
       var a = amt(t, base);
       if (t.type !== 'debit') income += a;
       else if (t.fixed) fixed += a;
@@ -1041,7 +1054,7 @@
   var EVERY_EN = { 1: 'Monthly', 3: 'Every 3 months', 6: 'Every term (6 months)', 12: 'Yearly' };
   function everyName(k) { return (LANG === 'en' ? EVERY_EN : EVERY)[k] || ''; }
 
-  function isSpend(t) { return t.type === 'debit' && !t.fixed; }
+  function isSpend(t) { return t.type === 'debit' && !t.fixed && !t.internal; }
   function everyOf(f) { var e = +f.every || 1; return EVERY[e] ? e : 1; }
   function monthlyShare(f) { return (+f.amount || 0) / everyOf(f); }
 
@@ -1174,6 +1187,211 @@
   }
   function deleteGoal(state, id) { state.goals = state.goals.filter(function (x) { return x.id !== id; }); }
 
+  // ---------------------------------------------------------------- الحسابات والمحافظ
+  function cleanAccount(a, src, base) {
+    if (src.name !== undefined) a.name = String(src.name || L('حساب', 'Account')).slice(0, 40);
+    if (src.type !== undefined) a.type = ACCOUNT_TYPES[src.type] ? src.type : a.type || 'bank';
+    if (src.currency !== undefined) a.currency = CURRENCIES[src.currency] ? src.currency : a.currency || base;
+    if (src.opening !== undefined) a.opening = +src.opening || 0;
+    if (src.archived !== undefined) a.archived = !!src.archived;
+    return a;
+  }
+  function addAccount(state, src) {
+    var base = state.settings.currency;
+    var a = cleanAccount({ id: newId(), name: L('حساب', 'Account'), type: 'bank', currency: base, opening: 0, archived: false }, src || {}, base);
+    state.accounts.push(a);
+    return a;
+  }
+  function updateAccount(state, id, patch) {
+    var a = state.accounts.find(function (x) { return x.id === id; });
+    return a ? cleanAccount(a, patch, state.settings.currency) : null;
+  }
+  // حذف حساب: الحركات تبقى لكن تفقد ارتباطها بالحساب، وتُحذف أطراف التحويلات المعلّقة به
+  function deleteAccount(state, id) {
+    state.accounts = state.accounts.filter(function (x) { return x.id !== id; });
+    var dropTransfers = {};
+    state.txns.forEach(function (t) { if (t.internal && t.accountId === id && t.transferId) dropTransfers[t.transferId] = true; });
+    state.txns = state.txns.filter(function (t) { return !(t.transferId && dropTransfers[t.transferId]); });
+    state.txns.forEach(function (t) { if (t.accountId === id) t.accountId = ''; });
+  }
+  function accountById(state, id) { return state.accounts.find(function (x) { return x.id === id; }) || null; }
+
+  // رصيد كل حساب بعملته وبالعملة الأساسية: الافتتاحي + الوارد - الصادر (يشمل التحويلات الداخلية)
+  function accountBalances(state) {
+    useLang(state);
+    var base = state.settings.currency;
+    return state.accounts.map(function (a) {
+      var bal = a.opening;
+      state.txns.forEach(function (t) {
+        if (t.accountId !== a.id) return;
+        var v = convert(t.amount, t.currency || base, a.currency);
+        bal += t.type === 'debit' ? -v : v;
+      });
+      return { id: a.id, name: a.name, type: a.type, typeName: accountTypeName(a.type),
+        currency: a.currency, archived: !!a.archived, balance: round(bal, 3),
+        inBase: round(convert(bal, a.currency, base), 3) };
+    });
+  }
+
+  // ---------------------------------------------------------------- التحويلات بين الحسابات
+  // تحويل = حركتان داخليتان مرتبطتان (خصم من المصدر، إيداع للوجهة)، لا تُحسبان دخلا ولا مصروفا.
+  function addTransfer(state, p, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var base = state.settings.currency;
+    var from = accountById(state, p.from), to = accountById(state, p.to);
+    var amount = round(+p.amount, 3);
+    if (!from || !to || from.id === to.id || !(amount > 0)) return { status: 'invalid' };
+    var currency = p.currency || from.currency || base;
+    var date = p.date ? new Date(p.date).toISOString() : now.toISOString();
+    var tid = newId();
+    var out = makeTxn(state, { type: 'debit', amount: amount, currency: currency, category: 'transfer',
+      merchant: L('تحويل إلى ', 'Transfer to ') + to.name, accountId: from.id, date: date, note: p.note || '', source: 'transfer' });
+    var inn = makeTxn(state, { type: 'credit', amount: amount, currency: currency, category: 'income_transfer',
+      merchant: L('تحويل من ', 'Transfer from ') + from.name, accountId: to.id, date: date, note: p.note || '', source: 'transfer' });
+    out.internal = inn.internal = true;
+    out.transferId = inn.transferId = tid;
+    state.txns.push(out, inn);
+    sortTxns(state);
+    return { status: 'added', transferId: tid, out: out, in: inn };
+  }
+  function deleteTransfer(state, transferId) {
+    var n = state.txns.length;
+    state.txns = state.txns.filter(function (t) { return t.transferId !== transferId; });
+    return state.txns.length < n;
+  }
+
+  // ---------------------------------------------------------------- مدير الاشتراكات
+  // اشتراكات يتابعها المستخدم صراحةً (قبل أن يكتشفها recurring تلقائيا): يوم الفوترة،
+  // والتكرار، وللبطاقات يوم كشف الحساب والحد الأدنى للسداد. تُحسب ضمن المصروفات لا كالتزام ثابت.
+  // قوالب شائعة للإضافة السريعة (أسماء عامة، لا نسخ من أي تطبيق).
+  var SUB_PRESETS = [
+    { name: 'Netflix', category: 'fun', every: 1 },
+    { name: 'Spotify', category: 'fun', every: 1 },
+    { name: 'YouTube Premium', category: 'fun', every: 1 },
+    { name: 'iCloud+', category: 'fun', every: 1 },
+    { name: 'Shahid', category: 'fun', every: 1 },
+    { name: 'OSN+', category: 'fun', every: 1 },
+    { name: 'ChatGPT', category: 'fun', every: 1 },
+    { name: L('نادي رياضي', 'Gym'), category: 'fun', every: 1 },
+    { name: L('إنترنت المنزل', 'Home internet'), category: 'home', every: 1 }
+  ];
+  function subPresets() { useLang(); return SUB_PRESETS.map(function (p) { return { name: p.name, category: p.category, every: p.every }; }); }
+
+  function cleanSub(sub, src, base) {
+    if (src.name !== undefined) sub.name = String(src.name || L('اشتراك', 'Subscription')).slice(0, 40);
+    if (src.amount !== undefined) sub.amount = +src.amount || 0;
+    if (src.currency !== undefined) sub.currency = CURRENCIES[src.currency] ? src.currency : sub.currency || base;
+    if (src.every !== undefined) sub.every = EVERY[+src.every] ? +src.every : 1;
+    if (src.day !== undefined) sub.day = Math.max(0, Math.min(31, +src.day || 0)) || null;
+    if (src.category !== undefined) sub.category = CAT[src.category] && CAT[src.category].type === 'debit' ? src.category : sub.category || 'fun';
+    if (src.statementDay !== undefined) sub.statementDay = Math.max(0, Math.min(31, +src.statementDay || 0)) || null;
+    if (src.minPayment !== undefined) sub.minPayment = +src.minPayment || 0;
+    if (src.active !== undefined) sub.active = !!src.active;
+    return sub;
+  }
+  function subsList(state) { if (!Array.isArray(state.settings.subs)) state.settings.subs = []; return state.settings.subs; }
+  function addSub(state, src) {
+    var base = state.settings.currency;
+    var sub = cleanSub({ id: newId(), name: L('اشتراك', 'Subscription'), amount: 0, currency: base, every: 1, day: null, category: 'fun', statementDay: null, minPayment: 0, active: true }, src || {}, base);
+    subsList(state).push(sub);
+    return sub;
+  }
+  function updateSub(state, id, patch) {
+    var sub = subsList(state).find(function (x) { return x.id === id; });
+    return sub ? cleanSub(sub, patch, state.settings.currency) : null;
+  }
+  function deleteSub(state, id) { state.settings.subs = subsList(state).filter(function (x) { return x.id !== id; }); }
+
+  // حالة كل اشتراك: مدفوع هذا الشهر؟ وموعد الدفعة القادمة، والنصيب الشهري، والإجماليات
+  function subscriptionsSummary(state, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var base = state.settings.currency;
+    var monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    var monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    var monthlyTotal = 0;
+    var items = subsList(state).filter(function (s) { return s.active !== false; }).map(function (s) {
+      var every = EVERY[+s.every] ? +s.every : 1;
+      var monthly = (+s.amount || 0) / every;
+      monthlyTotal += convert(monthly, s.currency || base, base);
+      var key = merchantKey(s.name);
+      var paid = state.txns.find(function (t) {
+        if (!isSpend(t) || !inRange(t, monthStart, monthEnd)) return false;
+        var sameName = key && merchantKey(t.merchant).indexOf(key) !== -1;
+        var sameAmt = +s.amount > 0 && Math.abs(amt(t, base) - convert(+s.amount, s.currency || base, base)) < 0.01;
+        return sameName || (sameAmt && t.category === s.category);
+      });
+      var due = s.day ? nextDayOfMonth(now, s.day) : new Date(now.getFullYear(), now.getMonth(), daysInMonth(now.getFullYear(), now.getMonth()), 10);
+      var status = paid ? 'paid' : (s.day && new Date(now.getFullYear(), now.getMonth(), Math.min(s.day, daysInMonth(now.getFullYear(), now.getMonth()))) < startOfDay(now) ? 'late' : 'due');
+      return {
+        id: s.id, name: s.name, amount: +s.amount || 0, currency: s.currency || base, every: every, everyLabel: everyName(every),
+        day: +s.day || null, category: s.category, categoryName: catName(s.category),
+        statementDay: +s.statementDay || null, minPayment: +s.minPayment || 0,
+        monthly: round(monthly, 3), nextDue: due.toISOString(), status: status,
+        paidThisCycle: !!paid, paidTxnId: paid ? paid.id : null
+      };
+    });
+    return { items: items, count: items.length, monthlyTotal: round(monthlyTotal, 3), yearlyTotal: round(monthlyTotal * 12, 3) };
+  }
+
+  // ---------------------------------------------------------------- المساحات المشتركة (الأدوار)
+  // نموذج ومنطق الصلاحيات لمساحة عائلية مشتركة. نقل المزامنة الفعلي (CloudKit Sharing)
+  // يُنفَّذ في الطبقة الأصلية؛ هنا نملك قواعد الأدوار فقط لتفرضها تلك الطبقة والواجهة.
+  var ROLES = { owner: 3, editor: 2, viewer: 1 };
+  var ROLE_NAMES = { owner: 'المالك', editor: 'محرِّر', viewer: 'مُشاهِد' };
+  var ROLE_NAMES_EN = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
+  function roleName(r) { return (LANG === 'en' ? ROLE_NAMES_EN : ROLE_NAMES)[r] || r; }
+  function roleRank(r) { return ROLES[r] || 0; }
+
+  function getSpace(state) { return state.space && typeof state.space === 'object' ? state.space : null; }
+  function memberRole(space, memberId) {
+    if (!space) return null;
+    var m = (space.members || []).find(function (x) { return x.id === memberId; });
+    return m ? m.role : null;
+  }
+  function canEdit(space, memberId) { return roleRank(memberRole(space, memberId)) >= ROLES.editor; }
+  function canManageMembers(space, memberId) { return memberRole(space, memberId) === 'owner'; }
+
+  function createSpace(state, name, me) {
+    var meId = (me && me.id) || newId();
+    state.space = { id: newId(), name: String(name || L('مساحة العائلة', 'Family space')).slice(0, 40),
+      meId: meId, members: [{ id: meId, name: String((me && me.name) || L('أنا', 'Me')).slice(0, 40), role: 'owner' }] };
+    return state.space;
+  }
+  // إضافة/تعديل عضو: يتطلب أن يكون المنفِّذ (actorId) مالكا. يعيد خطأ موسوما عند المنع.
+  function addMember(state, actorId, member) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    var role = ROLES[member.role] ? member.role : 'viewer';
+    if (role === 'owner') return { ok: false, error: 'single_owner' };
+    var m = { id: member.id || newId(), name: String(member.name || L('عضو', 'Member')).slice(0, 40), role: role };
+    space.members.push(m);
+    return { ok: true, member: m };
+  }
+  function setMemberRole(state, actorId, memberId, role) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    if (memberId === space.meId && role !== 'owner') return { ok: false, error: 'owner_self' };
+    if (!ROLES[role] || role === 'owner') return { ok: false, error: 'bad_role' };
+    var m = (space.members || []).find(function (x) { return x.id === memberId; });
+    if (!m) return { ok: false, error: 'not_found' };
+    m.role = role;
+    return { ok: true, member: m };
+  }
+  function removeMember(state, actorId, memberId) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    if (memberId === space.meId) return { ok: false, error: 'owner_self' };
+    var before = space.members.length;
+    space.members = space.members.filter(function (x) { return x.id !== memberId; });
+    return { ok: space.members.length < before };
+  }
+  function leaveSpace(state) { delete state.space; return true; }
+
   // ---------------------------------------------------------------- النسخ الاحتياطي
   function exportBackup(state) {
     return JSON.stringify({ app: 'mezania', version: VERSION, exported: new Date().toISOString(), state: state }, null, 1);
@@ -1216,7 +1434,7 @@
     start = new Date(start); end = new Date(end);
     var spent = 0, income = 0, fixed = 0, count = 0, cats = {}, subs = {};
     state.txns.forEach(function (t) {
-      if (!inRange(t, start, end)) return;
+      if (!inRange(t, start, end) || t.internal) return;
       var a = amt(t, base);
       if (t.type !== 'debit') { income += a; return; }
       count++;
@@ -1357,6 +1575,11 @@
     suggestLimits: suggestLimits, plan: plan, thresholdNotifications: thresholdNotifications,
     EVERY: EVERY, fixedStatus: fixedStatus, monthlyShare: monthlyShare,
     addGoal: addGoal, updateGoal: updateGoal, deleteGoal: deleteGoal,
+    ACCOUNT_TYPES: ACCOUNT_TYPES, accountTypeName: accountTypeName, addAccount: addAccount, updateAccount: updateAccount, deleteAccount: deleteAccount,
+    accountById: accountById, accountBalances: accountBalances, addTransfer: addTransfer, deleteTransfer: deleteTransfer,
+    subPresets: subPresets, addSub: addSub, updateSub: updateSub, deleteSub: deleteSub, subscriptionsSummary: subscriptionsSummary,
+    ROLES: ROLES, roleName: roleName, getSpace: getSpace, memberRole: memberRole, canEdit: canEdit, canManageMembers: canManageMembers,
+    createSpace: createSpace, addMember: addMember, setMemberRole: setMemberRole, removeMember: removeMember, leaveSpace: leaveSpace,
     budgetPlan: budgetPlan, addFixed: addFixed, updateFixed: updateFixed, deleteFixed: deleteFixed, matchFixed: matchFixed, isSpend: isSpend,
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
     rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
