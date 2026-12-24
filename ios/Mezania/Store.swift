@@ -27,13 +27,38 @@ final class Store {
     }
 
     func save(_ json: String, rev: Int) -> SaveResult {
-        queue.sync {
+        let result: SaveResult = queue.sync {
             let disk = readDisk()
             let diskRev = disk.flatMap(Store.rev(of:)) ?? 0
             guard rev == diskRev + 1 else { return .conflict(disk) }
             writeDisk(json)
             return .ok
         }
+        if case .ok = result { ICloudSync.shared.push(json) }
+        return result
+    }
+
+    /// يبدأ مزامنة iCloud. يُستدعى مرة عند الإقلاع.
+    func startSync() {
+        ICloudSync.shared.start { [weak self] remote in
+            self?.adoptRemote(remote)
+        }
+    }
+
+    /// نسخة وصلت من جهاز آخر عبر iCloud: تُتبنّى فقط إن كان rev أحدث من المحلي.
+    /// آخِر-من-يكتب-يفوز عبر rev، فلا تُفقد التعديلات الأحدث على هذا الجهاز.
+    private func adoptRemote(_ remote: String) {
+        var adopted: String?
+        queue.sync {
+            let remoteRev = Store.rev(of: remote) ?? 0
+            let diskRev = readDisk().flatMap(Store.rev(of:)) ?? 0
+            guard remoteRev > diskRev else { return }
+            writeDisk(remote)
+            adopted = remote
+        }
+        guard let adopted else { return }
+        Notifier.replacePlan(Engine.shared.plan(stateJson: adopted))
+        Task { @MainActor in WebBridge.shared.sendEvent("stateChanged", adopted) }
     }
 
     /// رسالة بنك وصلت عبر الاختصار: تُقرأ وتُحفظ وتُنبَّه دون فتح التطبيق
@@ -59,6 +84,40 @@ final class Store {
             }
         }
 
+        if let newState { ICloudSync.shared.push(newState) }
+
+        notifications.forEach { Notifier.post($0) }
+        if outcome.changed { Notifier.replacePlan(plan) }
+        if let newState {
+            Task { @MainActor in WebBridge.shared.sendEvent("stateChanged", newState) }
+        }
+        return outcome
+    }
+
+    /// إضافة سريعة بلغة طبيعية من Siri، دون فتح التطبيق. المنطق نفسه في core.js.
+    func quickAdd(text: String) -> IngestOutcome {
+        var outcome = IngestOutcome(message: Lang.t("اكتب المبلغ مع الوصف", "Type an amount with a name"), changed: false)
+        var notifications: [[String: Any]] = []
+        var plan: [[String: Any]] = []
+        var newState: String?
+
+        queue.sync {
+            let disk = readDisk()
+            guard let r = Engine.shared.quickAdd(stateJson: disk, text: text) else { return }
+            outcome.message = r["message"] as? String ?? outcome.message
+            notifications = r["notifications"] as? [[String: Any]] ?? []
+            plan = r["plan"] as? [[String: Any]] ?? []
+            if r["changed"] as? Bool == true,
+               let state = r["state"],
+               let data = try? JSONSerialization.data(withJSONObject: state),
+               let json = String(data: data, encoding: .utf8) {
+                writeDisk(json)
+                newState = json
+                outcome.changed = true
+            }
+        }
+
+        if let newState { ICloudSync.shared.push(newState) }
         notifications.forEach { Notifier.post($0) }
         if outcome.changed { Notifier.replacePlan(plan) }
         if let newState {

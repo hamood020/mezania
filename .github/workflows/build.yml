@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: 24
       - name: اختبارات المحرك
-        run: node --test tests/core.test.js
+        run: node --test tests/core.test.js tests/analytics.test.js tests/accounts.test.js
         env:
           TZ: Asia/Muscat
       - name: التأكد من عدم الاتصال بالإنترنت

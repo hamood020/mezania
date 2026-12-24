@@ -51,6 +51,12 @@ final class Engine {
         return object(r?.toString()) as? [String: Any]
     }
 
+    /// إضافة سريعة بلغة طبيعية (Siri/الحقل السريع): «قهوة 1.5».
+    func quickAdd(stateJson: String?, text: String) -> [String: Any]? {
+        let r = invoke("quickAddJSON", [stateJson ?? NSNull(), text, Engine.isoString(Date())])
+        return object(r?.toString()) as? [String: Any]
+    }
+
     func plan(stateJson: String) -> [[String: Any]] {
         let r = invoke("planJSON", [stateJson, Engine.isoString(Date())])
         return object(r?.toString()) as? [[String: Any]] ?? []

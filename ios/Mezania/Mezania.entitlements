@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  صلاحيات ميزانيتي.
+  مزامنة iCloud عبر مخزن القيم-المفاتيح: TeamID يُستبدل عند البناء.
+  يتطلب تمكين قدرة iCloud (Key-value storage) في حساب مطوّر Apple قبل التوقيع.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)om.mezania.app</string>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.om.mezania.app</string>
+	</array>
+</dict>
+</plist>

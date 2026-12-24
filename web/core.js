@@ -488,11 +488,17 @@
       },
       txns: [],
       goals: [],
+      accounts: [],
       merchants: {},
       notified: {},
       seen: []
     };
   }
+
+  // محفظة/حساب: بنك، نقد، بطاقة، أو محفظة إلكترونية. الرصيد = الافتتاحي + الوارد - الصادر.
+  var ACCOUNT_TYPES = { bank: 'حساب بنكي', cash: 'نقد', card: 'بطاقة', wallet: 'محفظة إلكترونية' };
+  var ACCOUNT_TYPES_EN = { bank: 'Bank account', cash: 'Cash', card: 'Card', wallet: 'E-wallet' };
+  function accountTypeName(k) { return (LANG === 'en' ? ACCOUNT_TYPES_EN : ACCOUNT_TYPES)[k] || k; }
 
   function migrate(s) {
     var d = defaultState();
@@ -504,7 +510,13 @@
     s.settings.limits = s.settings.limits || {};
     if (!Array.isArray(s.settings.fixed)) s.settings.fixed = [];
     s.settings.savings = +s.settings.savings || 0;
-    ['txns', 'goals', 'seen'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    ['txns', 'goals', 'seen', 'accounts'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    // تطبيع الحسابات: نوع صالح، عملة، رصيد افتتاحي رقمي
+    s.accounts = s.accounts.map(function (a) {
+      return { id: a.id || newId(), name: String(a.name || L('حساب', 'Account')).slice(0, 40),
+        type: ACCOUNT_TYPES[a.type] ? a.type : 'bank', currency: CURRENCIES[a.currency] ? a.currency : s.settings.currency,
+        opening: +a.opening || 0, archived: !!a.archived };
+    });
     ['merchants', 'notified'].forEach(function (k) { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     if (!s.catsV2) {
       s.txns.forEach(function (t) {
@@ -554,6 +566,8 @@
       note: p.note || '',
       source: p.source || 'manual',
       account: p.account || '',
+      accountId: p.accountId || '',
+      receipt: p.receipt || '',
       balance: p.balance == null ? null : p.balance,
       linked: false,
       fixed: category === 'fixed'
@@ -606,7 +620,7 @@
   function updateTxn(state, id, patch) {
     var t = state.txns.find(function (x) { return x.id === id; });
     if (!t) return null;
-    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note'].forEach(function (k) {
+    ['type', 'amount', 'currency', 'category', 'sub', 'merchant', 'date', 'note', 'accountId', 'receipt'].forEach(function (k) {
       if (patch[k] !== undefined) t[k] = k === 'amount' ? round(+patch[k], 3) : k === 'date' ? new Date(patch[k]).toISOString() : patch[k];
     });
     if (t.sub && !subName(t.category, t.sub)) t.sub = '';
@@ -739,7 +753,7 @@
   function periodTotals(state, period) {
     var base = state.settings.currency, spent = 0, income = 0, fixed = 0, cats = {};
     state.txns.forEach(function (t) {
-      if (!inRange(t, period.start, period.end)) return;
+      if (!inRange(t, period.start, period.end) || t.internal) return;
       var a = amt(t, base);
       if (t.type !== 'debit') income += a;
       else if (t.fixed) fixed += a;
@@ -1041,7 +1055,7 @@
   var EVERY_EN = { 1: 'Monthly', 3: 'Every 3 months', 6: 'Every term (6 months)', 12: 'Yearly' };
   function everyName(k) { return (LANG === 'en' ? EVERY_EN : EVERY)[k] || ''; }
 
-  function isSpend(t) { return t.type === 'debit' && !t.fixed; }
+  function isSpend(t) { return t.type === 'debit' && !t.fixed && !t.internal; }
   function everyOf(f) { var e = +f.every || 1; return EVERY[e] ? e : 1; }
   function monthlyShare(f) { return (+f.amount || 0) / everyOf(f); }
 
@@ -1174,6 +1188,211 @@
   }
   function deleteGoal(state, id) { state.goals = state.goals.filter(function (x) { return x.id !== id; }); }
 
+  // ---------------------------------------------------------------- الحسابات والمحافظ
+  function cleanAccount(a, src, base) {
+    if (src.name !== undefined) a.name = String(src.name || L('حساب', 'Account')).slice(0, 40);
+    if (src.type !== undefined) a.type = ACCOUNT_TYPES[src.type] ? src.type : a.type || 'bank';
+    if (src.currency !== undefined) a.currency = CURRENCIES[src.currency] ? src.currency : a.currency || base;
+    if (src.opening !== undefined) a.opening = +src.opening || 0;
+    if (src.archived !== undefined) a.archived = !!src.archived;
+    return a;
+  }
+  function addAccount(state, src) {
+    var base = state.settings.currency;
+    var a = cleanAccount({ id: newId(), name: L('حساب', 'Account'), type: 'bank', currency: base, opening: 0, archived: false }, src || {}, base);
+    state.accounts.push(a);
+    return a;
+  }
+  function updateAccount(state, id, patch) {
+    var a = state.accounts.find(function (x) { return x.id === id; });
+    return a ? cleanAccount(a, patch, state.settings.currency) : null;
+  }
+  // حذف حساب: الحركات تبقى لكن تفقد ارتباطها بالحساب، وتُحذف أطراف التحويلات المعلّقة به
+  function deleteAccount(state, id) {
+    state.accounts = state.accounts.filter(function (x) { return x.id !== id; });
+    var dropTransfers = {};
+    state.txns.forEach(function (t) { if (t.internal && t.accountId === id && t.transferId) dropTransfers[t.transferId] = true; });
+    state.txns = state.txns.filter(function (t) { return !(t.transferId && dropTransfers[t.transferId]); });
+    state.txns.forEach(function (t) { if (t.accountId === id) t.accountId = ''; });
+  }
+  function accountById(state, id) { return state.accounts.find(function (x) { return x.id === id; }) || null; }
+
+  // رصيد كل حساب بعملته وبالعملة الأساسية: الافتتاحي + الوارد - الصادر (يشمل التحويلات الداخلية)
+  function accountBalances(state) {
+    useLang(state);
+    var base = state.settings.currency;
+    return state.accounts.map(function (a) {
+      var bal = a.opening;
+      state.txns.forEach(function (t) {
+        if (t.accountId !== a.id) return;
+        var v = convert(t.amount, t.currency || base, a.currency);
+        bal += t.type === 'debit' ? -v : v;
+      });
+      return { id: a.id, name: a.name, type: a.type, typeName: accountTypeName(a.type),
+        currency: a.currency, archived: !!a.archived, balance: round(bal, 3),
+        inBase: round(convert(bal, a.currency, base), 3) };
+    });
+  }
+
+  // ---------------------------------------------------------------- التحويلات بين الحسابات
+  // تحويل = حركتان داخليتان مرتبطتان (خصم من المصدر، إيداع للوجهة)، لا تُحسبان دخلا ولا مصروفا.
+  function addTransfer(state, p, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var base = state.settings.currency;
+    var from = accountById(state, p.from), to = accountById(state, p.to);
+    var amount = round(+p.amount, 3);
+    if (!from || !to || from.id === to.id || !(amount > 0)) return { status: 'invalid' };
+    var currency = p.currency || from.currency || base;
+    var date = p.date ? new Date(p.date).toISOString() : now.toISOString();
+    var tid = newId();
+    var out = makeTxn(state, { type: 'debit', amount: amount, currency: currency, category: 'transfer',
+      merchant: L('تحويل إلى ', 'Transfer to ') + to.name, accountId: from.id, date: date, note: p.note || '', source: 'transfer' });
+    var inn = makeTxn(state, { type: 'credit', amount: amount, currency: currency, category: 'income_transfer',
+      merchant: L('تحويل من ', 'Transfer from ') + from.name, accountId: to.id, date: date, note: p.note || '', source: 'transfer' });
+    out.internal = inn.internal = true;
+    out.transferId = inn.transferId = tid;
+    state.txns.push(out, inn);
+    sortTxns(state);
+    return { status: 'added', transferId: tid, out: out, in: inn };
+  }
+  function deleteTransfer(state, transferId) {
+    var n = state.txns.length;
+    state.txns = state.txns.filter(function (t) { return t.transferId !== transferId; });
+    return state.txns.length < n;
+  }
+
+  // ---------------------------------------------------------------- مدير الاشتراكات
+  // اشتراكات يتابعها المستخدم صراحةً (قبل أن يكتشفها recurring تلقائيا): يوم الفوترة،
+  // والتكرار، وللبطاقات يوم كشف الحساب والحد الأدنى للسداد. تُحسب ضمن المصروفات لا كالتزام ثابت.
+  // قوالب شائعة للإضافة السريعة (أسماء عامة، لا نسخ من أي تطبيق).
+  var SUB_PRESETS = [
+    { name: 'Netflix', category: 'fun', every: 1 },
+    { name: 'Spotify', category: 'fun', every: 1 },
+    { name: 'YouTube Premium', category: 'fun', every: 1 },
+    { name: 'iCloud+', category: 'fun', every: 1 },
+    { name: 'Shahid', category: 'fun', every: 1 },
+    { name: 'OSN+', category: 'fun', every: 1 },
+    { name: 'ChatGPT', category: 'fun', every: 1 },
+    { name: L('نادي رياضي', 'Gym'), category: 'fun', every: 1 },
+    { name: L('إنترنت المنزل', 'Home internet'), category: 'home', every: 1 }
+  ];
+  function subPresets() { useLang(); return SUB_PRESETS.map(function (p) { return { name: p.name, category: p.category, every: p.every }; }); }
+
+  function cleanSub(sub, src, base) {
+    if (src.name !== undefined) sub.name = String(src.name || L('اشتراك', 'Subscription')).slice(0, 40);
+    if (src.amount !== undefined) sub.amount = +src.amount || 0;
+    if (src.currency !== undefined) sub.currency = CURRENCIES[src.currency] ? src.currency : sub.currency || base;
+    if (src.every !== undefined) sub.every = EVERY[+src.every] ? +src.every : 1;
+    if (src.day !== undefined) sub.day = Math.max(0, Math.min(31, +src.day || 0)) || null;
+    if (src.category !== undefined) sub.category = CAT[src.category] && CAT[src.category].type === 'debit' ? src.category : sub.category || 'fun';
+    if (src.statementDay !== undefined) sub.statementDay = Math.max(0, Math.min(31, +src.statementDay || 0)) || null;
+    if (src.minPayment !== undefined) sub.minPayment = +src.minPayment || 0;
+    if (src.active !== undefined) sub.active = !!src.active;
+    return sub;
+  }
+  function subsList(state) { if (!Array.isArray(state.settings.subs)) state.settings.subs = []; return state.settings.subs; }
+  function addSub(state, src) {
+    var base = state.settings.currency;
+    var sub = cleanSub({ id: newId(), name: L('اشتراك', 'Subscription'), amount: 0, currency: base, every: 1, day: null, category: 'fun', statementDay: null, minPayment: 0, active: true }, src || {}, base);
+    subsList(state).push(sub);
+    return sub;
+  }
+  function updateSub(state, id, patch) {
+    var sub = subsList(state).find(function (x) { return x.id === id; });
+    return sub ? cleanSub(sub, patch, state.settings.currency) : null;
+  }
+  function deleteSub(state, id) { state.settings.subs = subsList(state).filter(function (x) { return x.id !== id; }); }
+
+  // حالة كل اشتراك: مدفوع هذا الشهر؟ وموعد الدفعة القادمة، والنصيب الشهري، والإجماليات
+  function subscriptionsSummary(state, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var base = state.settings.currency;
+    var monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    var monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    var monthlyTotal = 0;
+    var items = subsList(state).filter(function (s) { return s.active !== false; }).map(function (s) {
+      var every = EVERY[+s.every] ? +s.every : 1;
+      var monthly = (+s.amount || 0) / every;
+      monthlyTotal += convert(monthly, s.currency || base, base);
+      var key = merchantKey(s.name);
+      var paid = state.txns.find(function (t) {
+        if (!isSpend(t) || !inRange(t, monthStart, monthEnd)) return false;
+        var sameName = key && merchantKey(t.merchant).indexOf(key) !== -1;
+        var sameAmt = +s.amount > 0 && Math.abs(amt(t, base) - convert(+s.amount, s.currency || base, base)) < 0.01;
+        return sameName || (sameAmt && t.category === s.category);
+      });
+      var due = s.day ? nextDayOfMonth(now, s.day) : new Date(now.getFullYear(), now.getMonth(), daysInMonth(now.getFullYear(), now.getMonth()), 10);
+      var status = paid ? 'paid' : (s.day && new Date(now.getFullYear(), now.getMonth(), Math.min(s.day, daysInMonth(now.getFullYear(), now.getMonth()))) < startOfDay(now) ? 'late' : 'due');
+      return {
+        id: s.id, name: s.name, amount: +s.amount || 0, currency: s.currency || base, every: every, everyLabel: everyName(every),
+        day: +s.day || null, category: s.category, categoryName: catName(s.category),
+        statementDay: +s.statementDay || null, minPayment: +s.minPayment || 0,
+        monthly: round(monthly, 3), nextDue: due.toISOString(), status: status,
+        paidThisCycle: !!paid, paidTxnId: paid ? paid.id : null
+      };
+    });
+    return { items: items, count: items.length, monthlyTotal: round(monthlyTotal, 3), yearlyTotal: round(monthlyTotal * 12, 3) };
+  }
+
+  // ---------------------------------------------------------------- المساحات المشتركة (الأدوار)
+  // نموذج ومنطق الصلاحيات لمساحة عائلية مشتركة. نقل المزامنة الفعلي (CloudKit Sharing)
+  // يُنفَّذ في الطبقة الأصلية؛ هنا نملك قواعد الأدوار فقط لتفرضها تلك الطبقة والواجهة.
+  var ROLES = { owner: 3, editor: 2, viewer: 1 };
+  var ROLE_NAMES = { owner: 'المالك', editor: 'محرِّر', viewer: 'مُشاهِد' };
+  var ROLE_NAMES_EN = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
+  function roleName(r) { return (LANG === 'en' ? ROLE_NAMES_EN : ROLE_NAMES)[r] || r; }
+  function roleRank(r) { return ROLES[r] || 0; }
+
+  function getSpace(state) { return state.space && typeof state.space === 'object' ? state.space : null; }
+  function memberRole(space, memberId) {
+    if (!space) return null;
+    var m = (space.members || []).find(function (x) { return x.id === memberId; });
+    return m ? m.role : null;
+  }
+  function canEdit(space, memberId) { return roleRank(memberRole(space, memberId)) >= ROLES.editor; }
+  function canManageMembers(space, memberId) { return memberRole(space, memberId) === 'owner'; }
+
+  function createSpace(state, name, me) {
+    var meId = (me && me.id) || newId();
+    state.space = { id: newId(), name: String(name || L('مساحة العائلة', 'Family space')).slice(0, 40),
+      meId: meId, members: [{ id: meId, name: String((me && me.name) || L('أنا', 'Me')).slice(0, 40), role: 'owner' }] };
+    return state.space;
+  }
+  // إضافة/تعديل عضو: يتطلب أن يكون المنفِّذ (actorId) مالكا. يعيد خطأ موسوما عند المنع.
+  function addMember(state, actorId, member) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    var role = ROLES[member.role] ? member.role : 'viewer';
+    if (role === 'owner') return { ok: false, error: 'single_owner' };
+    var m = { id: member.id || newId(), name: String(member.name || L('عضو', 'Member')).slice(0, 40), role: role };
+    space.members.push(m);
+    return { ok: true, member: m };
+  }
+  function setMemberRole(state, actorId, memberId, role) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    if (memberId === space.meId && role !== 'owner') return { ok: false, error: 'owner_self' };
+    if (!ROLES[role] || role === 'owner') return { ok: false, error: 'bad_role' };
+    var m = (space.members || []).find(function (x) { return x.id === memberId; });
+    if (!m) return { ok: false, error: 'not_found' };
+    m.role = role;
+    return { ok: true, member: m };
+  }
+  function removeMember(state, actorId, memberId) {
+    var space = getSpace(state);
+    if (!space) return { ok: false, error: 'no_space' };
+    if (!canManageMembers(space, actorId)) return { ok: false, error: 'forbidden' };
+    if (memberId === space.meId) return { ok: false, error: 'owner_self' };
+    var before = space.members.length;
+    space.members = space.members.filter(function (x) { return x.id !== memberId; });
+    return { ok: space.members.length < before };
+  }
+  function leaveSpace(state) { delete state.space; return true; }
+
   // ---------------------------------------------------------------- النسخ الاحتياطي
   function exportBackup(state) {
     return JSON.stringify({ app: 'mezania', version: VERSION, exported: new Date().toISOString(), state: state }, null, 1);
@@ -1183,6 +1402,121 @@
     var s = o && o.app === 'mezania' ? o.state : o;
     if (!s || !Array.isArray(s.txns) || !s.settings) throw new Error(L('ليس ملف نسخة احتياطية من ميزانيتي', 'Not a Mezania backup file'));
     return migrate(s);
+  }
+
+  // ---------------------------------------------------------------- فترات التحليل المرنة
+  // فترة التحليل الافتراضية هي دورة الراتب، لكن المستخدم قد يريد أسبوعا أو شهرا ميلاديا أو سنة أو مدى مخصصا.
+  var AR_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  var EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function weekdays() { return LANG === 'en' ? EN_WEEKDAYS : AR_WEEKDAYS; }
+
+  // مدى زمني جاهز حول تاريخ: اليوم، الأسبوع (يبدأ السبت)، الشهر الميلادي، السنة، أو دورة الراتب
+  function rangeOf(state, kind, anchor) {
+    var now = anchor ? new Date(anchor) : new Date();
+    var y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    if (kind === 'day') { var s0 = startOfDay(now); return { kind: kind, start: s0, end: addDays(s0, 1) }; }
+    if (kind === 'week') {
+      var dow = now.getDay();                 // الأحد 0 ... السبت 6
+      var backToSat = (dow + 1) % 7;          // كم يوما نرجع للسبت الماضي
+      var ws = addDays(startOfDay(now), -backToSat);
+      return { kind: kind, start: ws, end: addDays(ws, 7) };
+    }
+    if (kind === 'month') return { kind: kind, start: new Date(y, m, 1), end: new Date(y, m + 1, 1) };
+    if (kind === 'year') return { kind: kind, start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1) };
+    // الافتراضي: دورة الراتب
+    var p = periodOf(now, state.settings.salaryDay);
+    return { kind: 'period', start: p.start, end: p.end };
+  }
+
+  // ملخص لأي مدى: مصروف، دخل، ثابت، عدد الحركات، وتوزيع الفئات مرتبا
+  function rangeSummary(state, start, end) {
+    useLang(state);
+    var base = state.settings.currency;
+    start = new Date(start); end = new Date(end);
+    var spent = 0, income = 0, fixed = 0, count = 0, cats = {}, subs = {};
+    state.txns.forEach(function (t) {
+      if (!inRange(t, start, end) || t.internal) return;
+      var a = amt(t, base);
+      if (t.type !== 'debit') { income += a; return; }
+      count++;
+      if (t.fixed) { fixed += a; return; }
+      spent += a;
+      cats[t.category] = (cats[t.category] || 0) + a;
+      if (t.sub) { var sk = t.category + ':' + t.sub; subs[sk] = (subs[sk] || 0) + a; }
+    });
+    var byCategory = Object.keys(cats).map(function (id) {
+      return { id: id, name: catName(id), icon: CAT[id] ? CAT[id].icon : '📦', spent: round(cats[id], 3) };
+    }).sort(function (a, b) { return b.spent - a.spent; });
+    var days = Math.max(1, daysBetween(start, end));
+    return {
+      currency: base,
+      start: start.toISOString(), end: end.toISOString(), days: days,
+      spent: round(spent, 3), income: round(income, 3), fixed: round(fixed, 3),
+      net: round(income - spent - fixed, 3), count: count,
+      dailyAverage: round(spent / days, 3), byCategory: byCategory
+    };
+  }
+
+  // متوسط الإنفاق لكل يوم من أيام الأسبوع خلال آخر عدة أسابيع، لكشف أيام الصرف العالي
+  function weekdayAverages(state, now, weeks) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    weeks = weeks > 0 ? weeks : 8;
+    var base = state.settings.currency;
+    var since = addDays(startOfDay(now), -(weeks * 7));
+    var totals = [0, 0, 0, 0, 0, 0, 0], counts = [0, 0, 0, 0, 0, 0, 0], seen = [0, 0, 0, 0, 0, 0, 0];
+    // كم مرة ظهر كل يوم أسبوع في المدى، لحساب المتوسط الصحيح
+    for (var dd = new Date(since); dd < startOfDay(addDays(now, 1)); dd = addDays(dd, 1)) seen[dd.getDay()]++;
+    state.txns.forEach(function (t) {
+      if (!isSpend(t)) return;
+      var d = new Date(t.date);
+      if (d < since || d >= addDays(startOfDay(now), 1)) return;
+      var w = d.getDay();
+      totals[w] += amt(t, base); counts[w]++;
+    });
+    var names = weekdays();
+    var out = [];
+    for (var i = 0; i < 7; i++) {
+      out.push({ day: i, name: names[i], total: round(totals[i], 3), count: counts[i],
+        average: round(totals[i] / Math.max(1, seen[i]), 3) });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- تصدير CSV
+  function csvCell(v) {
+    var s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  // كل الحركات (أو ضمن مدى) كنص CSV بترويسة إنجليزية ثابتة تفهمها الجداول، والمبالغ بعملتها وبالعملة الأساسية
+  function exportCSV(state, opts) {
+    useLang(state);
+    opts = opts || {};
+    var base = state.settings.currency;
+    var start = opts.start ? new Date(opts.start) : null;
+    var end = opts.end ? new Date(opts.end) : null;
+    var rows = state.txns.filter(function (t) {
+      return (!start || new Date(t.date) >= start) && (!end || new Date(t.date) < end);
+    }).slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); });
+    var header = ['date', 'type', 'category', 'subcategory', 'merchant', 'amount', 'currency', 'amount_' + base.toLowerCase(), 'note', 'account', 'source', 'fixed'];
+    var lines = [header.join(',')];
+    rows.forEach(function (t) {
+      lines.push([
+        new Date(t.date).toISOString().slice(0, 10),
+        t.type,
+        catName(t.category),
+        subName(t.category, t.sub) || '',
+        t.merchant || '',
+        round(+t.amount, 3),
+        t.currency || base,
+        round(amt(t, base), 3),
+        t.note || '',
+        t.account || '',
+        t.source || '',
+        t.fixed ? '1' : '0'
+      ].map(csvCell).join(','));
+    });
+    return lines.join('\r\n');
   }
 
   // ---------------------------------------------------------------- واجهة Swift
@@ -1230,6 +1564,34 @@
     return JSON.stringify(plan(state, nowIso ? new Date(nowIso) : new Date()));
   }
 
+  // إضافة سريعة بلغة طبيعية: «قهوة 1.5» → مصروف 1.5 باسم «قهوة» وفئة مخمَّنة.
+  // يستعملها الحقل السريع في الواجهة واختصار Siri، بالمنطق نفسه.
+  function quickAdd(state, text, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var norm = normalize(text || '').trim();
+    var m = norm.match(new RegExp(NUM));
+    if (!m) return { status: 'no_amount', notifications: [] };
+    var amount = toNumber(m[0]);
+    if (!(amount > 0)) return { status: 'no_amount', notifications: [] };
+    var name = norm.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
+    var r = addTxn(state, { type: 'debit', amount: amount, currency: state.settings.currency,
+      merchant: name, category: name ? guessCategory(name, 'debit') : 'other', source: 'manual', date: now.toISOString() }, now);
+    return r;
+  }
+  function quickAddJSON(stateJson, text, nowIso) {
+    var state = migrate(stateJson ? JSON.parse(stateJson) : null);
+    var now = nowIso ? new Date(nowIso) : new Date();
+    var r = quickAdd(state, text, now);
+    var ok = r.status === 'added' || r.status === 'linked';
+    if (ok) state.rev = (state.rev || 0) + 1;
+    var t = r.txn, base = state.settings.currency;
+    var message = ok ? L('أضيف ', 'Added ') + formatMoney(amt(t, base), base) + (t.merchant ? L(' — ', ' — ') + t.merchant : '')
+      : L('اكتب المبلغ مع الوصف، مثل: قهوة 1.5', 'Type an amount with a name, e.g. coffee 1.5');
+    return JSON.stringify({ changed: ok, state: state, status: r.status, txn: t || null,
+      message: message, notifications: r.notifications || [], plan: plan(state, now) });
+  }
+
   function receiptJSON(text, base) { return JSON.stringify(parseReceipt(text, { base: base || 'OMR' })); }
 
   return {
@@ -1242,8 +1604,15 @@
     suggestLimits: suggestLimits, plan: plan, thresholdNotifications: thresholdNotifications,
     EVERY: EVERY, fixedStatus: fixedStatus, monthlyShare: monthlyShare,
     addGoal: addGoal, updateGoal: updateGoal, deleteGoal: deleteGoal,
+    ACCOUNT_TYPES: ACCOUNT_TYPES, accountTypeName: accountTypeName, addAccount: addAccount, updateAccount: updateAccount, deleteAccount: deleteAccount,
+    accountById: accountById, accountBalances: accountBalances, addTransfer: addTransfer, deleteTransfer: deleteTransfer,
+    subPresets: subPresets, addSub: addSub, updateSub: updateSub, deleteSub: deleteSub, subscriptionsSummary: subscriptionsSummary,
+    ROLES: ROLES, roleName: roleName, getSpace: getSpace, memberRole: memberRole, canEdit: canEdit, canManageMembers: canManageMembers,
+    createSpace: createSpace, addMember: addMember, setMemberRole: setMemberRole, removeMember: removeMember, leaveSpace: leaveSpace,
     budgetPlan: budgetPlan, addFixed: addFixed, updateFixed: updateFixed, deleteFixed: deleteFixed, matchFixed: matchFixed, isSpend: isSpend,
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
-    processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult
+    rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
+    processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult,
+    quickAdd: quickAdd, quickAddJSON: quickAddJSON
   };
 });
