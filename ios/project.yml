@@ -23,6 +23,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: om.mezania.app
         PRODUCT_NAME: Mezania
+        CODE_SIGN_ENTITLEMENTS: Mezania/Mezania.entitlements
         INFOPLIST_FILE: Mezania/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"

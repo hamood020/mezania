@@ -1185,6 +1185,121 @@
     return migrate(s);
   }
 
+  // ---------------------------------------------------------------- فترات التحليل المرنة
+  // فترة التحليل الافتراضية هي دورة الراتب، لكن المستخدم قد يريد أسبوعا أو شهرا ميلاديا أو سنة أو مدى مخصصا.
+  var AR_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  var EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function weekdays() { return LANG === 'en' ? EN_WEEKDAYS : AR_WEEKDAYS; }
+
+  // مدى زمني جاهز حول تاريخ: اليوم، الأسبوع (يبدأ السبت)، الشهر الميلادي، السنة، أو دورة الراتب
+  function rangeOf(state, kind, anchor) {
+    var now = anchor ? new Date(anchor) : new Date();
+    var y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    if (kind === 'day') { var s0 = startOfDay(now); return { kind: kind, start: s0, end: addDays(s0, 1) }; }
+    if (kind === 'week') {
+      var dow = now.getDay();                 // الأحد 0 ... السبت 6
+      var backToSat = (dow + 1) % 7;          // كم يوما نرجع للسبت الماضي
+      var ws = addDays(startOfDay(now), -backToSat);
+      return { kind: kind, start: ws, end: addDays(ws, 7) };
+    }
+    if (kind === 'month') return { kind: kind, start: new Date(y, m, 1), end: new Date(y, m + 1, 1) };
+    if (kind === 'year') return { kind: kind, start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1) };
+    // الافتراضي: دورة الراتب
+    var p = periodOf(now, state.settings.salaryDay);
+    return { kind: 'period', start: p.start, end: p.end };
+  }
+
+  // ملخص لأي مدى: مصروف، دخل، ثابت، عدد الحركات، وتوزيع الفئات مرتبا
+  function rangeSummary(state, start, end) {
+    useLang(state);
+    var base = state.settings.currency;
+    start = new Date(start); end = new Date(end);
+    var spent = 0, income = 0, fixed = 0, count = 0, cats = {}, subs = {};
+    state.txns.forEach(function (t) {
+      if (!inRange(t, start, end)) return;
+      var a = amt(t, base);
+      if (t.type !== 'debit') { income += a; return; }
+      count++;
+      if (t.fixed) { fixed += a; return; }
+      spent += a;
+      cats[t.category] = (cats[t.category] || 0) + a;
+      if (t.sub) { var sk = t.category + ':' + t.sub; subs[sk] = (subs[sk] || 0) + a; }
+    });
+    var byCategory = Object.keys(cats).map(function (id) {
+      return { id: id, name: catName(id), icon: CAT[id] ? CAT[id].icon : '📦', spent: round(cats[id], 3) };
+    }).sort(function (a, b) { return b.spent - a.spent; });
+    var days = Math.max(1, daysBetween(start, end));
+    return {
+      currency: base,
+      start: start.toISOString(), end: end.toISOString(), days: days,
+      spent: round(spent, 3), income: round(income, 3), fixed: round(fixed, 3),
+      net: round(income - spent - fixed, 3), count: count,
+      dailyAverage: round(spent / days, 3), byCategory: byCategory
+    };
+  }
+
+  // متوسط الإنفاق لكل يوم من أيام الأسبوع خلال آخر عدة أسابيع، لكشف أيام الصرف العالي
+  function weekdayAverages(state, now, weeks) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    weeks = weeks > 0 ? weeks : 8;
+    var base = state.settings.currency;
+    var since = addDays(startOfDay(now), -(weeks * 7));
+    var totals = [0, 0, 0, 0, 0, 0, 0], counts = [0, 0, 0, 0, 0, 0, 0], seen = [0, 0, 0, 0, 0, 0, 0];
+    // كم مرة ظهر كل يوم أسبوع في المدى، لحساب المتوسط الصحيح
+    for (var dd = new Date(since); dd < startOfDay(addDays(now, 1)); dd = addDays(dd, 1)) seen[dd.getDay()]++;
+    state.txns.forEach(function (t) {
+      if (!isSpend(t)) return;
+      var d = new Date(t.date);
+      if (d < since || d >= addDays(startOfDay(now), 1)) return;
+      var w = d.getDay();
+      totals[w] += amt(t, base); counts[w]++;
+    });
+    var names = weekdays();
+    var out = [];
+    for (var i = 0; i < 7; i++) {
+      out.push({ day: i, name: names[i], total: round(totals[i], 3), count: counts[i],
+        average: round(totals[i] / Math.max(1, seen[i]), 3) });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- تصدير CSV
+  function csvCell(v) {
+    var s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  // كل الحركات (أو ضمن مدى) كنص CSV بترويسة إنجليزية ثابتة تفهمها الجداول، والمبالغ بعملتها وبالعملة الأساسية
+  function exportCSV(state, opts) {
+    useLang(state);
+    opts = opts || {};
+    var base = state.settings.currency;
+    var start = opts.start ? new Date(opts.start) : null;
+    var end = opts.end ? new Date(opts.end) : null;
+    var rows = state.txns.filter(function (t) {
+      return (!start || new Date(t.date) >= start) && (!end || new Date(t.date) < end);
+    }).slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); });
+    var header = ['date', 'type', 'category', 'subcategory', 'merchant', 'amount', 'currency', 'amount_' + base.toLowerCase(), 'note', 'account', 'source', 'fixed'];
+    var lines = [header.join(',')];
+    rows.forEach(function (t) {
+      lines.push([
+        new Date(t.date).toISOString().slice(0, 10),
+        t.type,
+        catName(t.category),
+        subName(t.category, t.sub) || '',
+        t.merchant || '',
+        round(+t.amount, 3),
+        t.currency || base,
+        round(amt(t, base), 3),
+        t.note || '',
+        t.account || '',
+        t.source || '',
+        t.fixed ? '1' : '0'
+      ].map(csvCell).join(','));
+    });
+    return lines.join('\r\n');
+  }
+
   // ---------------------------------------------------------------- واجهة Swift
   // Swift يرسل نصوص JSON ويستقبل نصوص JSON
   function processSms(stateJson, inputJson, nowIso) {
@@ -1244,6 +1359,7 @@
     addGoal: addGoal, updateGoal: updateGoal, deleteGoal: deleteGoal,
     budgetPlan: budgetPlan, addFixed: addFixed, updateFixed: updateFixed, deleteFixed: deleteFixed, matchFixed: matchFixed, isSpend: isSpend,
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
+    rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
     processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult
   };
 });
