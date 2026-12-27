@@ -23,6 +23,7 @@
     notify: function (n) { toast('🔔 ' + n.title + ' — ' + n.body, 3500); return true; },
     requestNotifications: function () { return true; },
     scanLive: function () { return C.parseReceipt('LULU HYPERMARKET\nTAX INVOICE\n' + new Date().toLocaleDateString('en-GB') + '\nSub Total 9.000\nVAT 0.450\nTOTAL 9.450', { base: state.settings.currency }); },
+    scanItem: function () { return { barcode: '6281007000123', price: 0.65 }; },
     pickPhoto: function () { return C.parseReceipt('Cafe Nero\nGrand Total OMR 4.410', { base: state.settings.currency }); },
     pickPDF: function () { return C.parseReceipt('Omantel\nInvoice\nAmount Due 18.900', { base: state.settings.currency }); },
     exportBackup: function (a) {
@@ -255,6 +256,7 @@
       '<div class="c"><div class="k" style="color:var(--in)">' + icon('inArrow') + T('الدخل</div><div class="v">') + money(s.income) + '</div></div>' +
       '<div class="c"><div class="k" style="color:var(--out)">' + icon('outArrow') + T('المصروف</div><div class="v">') + money(s.spent) + '</div></div></div>';
     h += T('<div class="body"><form class="quick" id="quick"><input class="in" id="quickText" placeholder="اكتب بسرعة: قهوة 1.5" autocomplete="off"><button class="qb" aria-label="إضافة">') + icon('plus') + '</button></form>';
+    h += listsCard();
     if (noBudget) h += T('<div class="empty" style="margin-top:14px">أدخل راتبك ليُحسب المتبقي وحد اليوم.<br><button data-go="budget">حساب الميزانية</button></div>');
 
     var pending = s.fixedItems.filter(function (f) { return f.status === 'late' || f.status === 'due'; })
@@ -668,6 +670,95 @@
     return h + '</div>';
   }
 
+  // ------------------------------------------------------------ الطلبات وعربة التسوق
+  var listTab = 'shop';
+  function listsCard() {
+    var left = state.shopping.filter(function (x) { return !x.done; }).length, ct = C.cartTotals(state);
+    return '<div class="listtiles">' +
+      '<button data-lists="shop"><span class="e">📝</span><b>' + tl('الطلبات', 'To buy') + '</b><span class="small muted">' +
+        (left ? left + tl(' باقية', ' left') : tl('لا شيء', 'Nothing')) + '</span></button>' +
+      '<button data-lists="cart"><span class="e">🛒</span><b>' + tl('عربة التسوق', 'Cart') + '</b><span class="small muted">' +
+        (ct.count ? money(ct.total) : tl('فارغة', 'Empty')) + '</span></button></div>';
+  }
+  function viewLists() {
+    var back = '<button class="ib" data-go="home" aria-label="' + tl('رجوع', 'Back') + '">' + icon('back') + '</button>';
+    var h = header({ title: tl('الطلبات والعربة', 'Lists & cart'), short: true, left: back });
+    h += '<div class="body" style="margin-top:14px"><div class="seg" style="margin-bottom:12px">' +
+      [['shop', tl('📝 الطلبات', '📝 To buy')], ['cart', tl('🛒 عربة التسوق', '🛒 Cart')]].map(function (o) {
+        return '<button data-lists="' + o[0] + '" class="' + (listTab === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
+      }).join('') + '</div>';
+    h += listTab === 'cart' ? cartBody() : shopBody();
+    return h + '</div>';
+  }
+  function shopBody() {
+    var h = '<form class="quick" id="shopForm"><input class="in" id="shopText" autocomplete="off" placeholder="' + tl('أضف غرضا: حليب، خبز ×2', 'Add an item: milk, bread x2') + '">' +
+      '<button class="qb" aria-label="' + tl('إضافة', 'Add') + '">' + icon('plus') + '</button></form>';
+    var items = state.shopping.slice().sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0); });
+    if (!items.length) return h + '<div class="empty">' + tl('اكتب ما تريد شراءه، وضع عليه ✓ كلما اشتريته.', 'Write what you need to buy, and tick it off as you get it.') + '</div>';
+    h += '<div class="card list">' + items.map(function (x) {
+      return '<div class="lrow shoprow' + (x.done ? ' done' : '') + '"><button class="tick" data-shop="' + esc(x.id) + '" aria-label="' + tl('تم', 'Done') + '">' + (x.done ? '✓' : '') + '</button>' +
+        '<span class="grow">' + esc(x.name) + (x.qty > 1 ? ' <span class="muted small">×' + x.qty + '</span>' : '') + '</span>' +
+        '<button class="x" data-shopdel="' + esc(x.id) + '" aria-label="' + tl('حذف', 'Delete') + '">×</button></div>';
+    }).join('') + '</div>';
+    if (state.shopping.some(function (x) { return x.done; })) h += '<button class="btn ghost" id="sh-clear">' + tl('حذف ما تم شراؤه', 'Remove ticked items') + '</button>';
+    return h;
+  }
+  function cartBody() {
+    var t = C.cartTotals(state);
+    var h = '<div class="card carttotal"><span class="small muted">' + tl('إجمالي العربة', 'Cart total') + '</span><div class="big">' + money(t.total) + '</div>' +
+      '<span class="small muted">' + t.count + tl(' قطعة', ' items') + '</span></div>';
+    h += '<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn" id="ct-scan">📷 ' + tl('امسح الباركود والسعر', 'Scan barcode & price') + '</button>' +
+      '<button class="btn ghost" id="ct-manual" style="width:auto;white-space:nowrap">+ ' + tl('يدوي', 'Manual') + '</button></div>';
+    if (!state.cart.items.length) return h + '<div class="empty">' + tl('صوّر باركود كل منتج مع سعر الرف، فيحسب التطبيق الإجمالي لتدقق الفاتورة عند المحاسبة.', 'Scan each product barcode with its shelf price, and the app adds up the total so you can check the bill at the till.') + '</div>';
+    h += '<div class="card list">' + state.cart.items.slice().reverse().map(function (x) {
+      return '<div class="lrow cartrow"><button class="grow cname" data-cedit="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="small muted">' + money(x.price) + (x.qty > 1 ? ' × ' + x.qty + ' = ' + money(x.price * x.qty) : '') + '</span></button>' +
+        '<span class="qty"><button data-cq="' + esc(x.id) + '" data-d="-1" aria-label="−">−</button>' +
+        '<input class="ct-qty n" data-id="' + esc(x.id) + '" inputmode="numeric" value="' + x.qty + '" aria-label="' + tl('الكمية', 'Quantity') + '">' +
+        '<button data-cq="' + esc(x.id) + '" data-d="1" aria-label="+">+</button></span></div>';
+    }).join('') + '</div>';
+    h += '<button class="btn" id="ct-pay">' + tl('تم الدفع: سجّل ', 'Paid: record ') + money(t.total) + tl(' مصروفا', ' as spending') + '</button>' +
+      '<button class="btn ghost" id="ct-clear">' + tl('تفريغ العربة', 'Empty cart') + '</button>';
+    return h;
+  }
+  // نافذة منتج العربة: الاسم والسعر والكمية، بعد المسح أو للإضافة اليدوية أو للتعديل
+  function openCartItem(it, isNew) {
+    var h = '<h2>' + (isNew ? tl('إضافة للعربة', 'Add to cart') : tl('تعديل المنتج', 'Edit item')) + '</h2>';
+    if (it.barcode) h += '<p class="small muted n">' + tl('الباركود: ', 'Barcode: ') + esc(it.barcode) + (C.product(state, it.barcode) && isNew ? tl(' · منتج معروف', ' · known item') : '') + '</p>';
+    h += field(tl('اسم المنتج', 'Item name'), '<input class="in" id="ci-name" value="' + esc(it.name || '') + '" placeholder="' + tl('حليب', 'Milk') + '">');
+    h += '<div class="row" style="gap:8px">' + field(tl('السعر', 'Price'), '<input class="in n" id="ci-price" inputmode="decimal" placeholder="0.000" value="' + (it.price ? (+it.price).toFixed(3) : '') + '">') +
+      field(tl('الكمية', 'Qty'), '<input class="in n" id="ci-qty" inputmode="numeric" value="' + (it.qty || 1) + '" style="width:90px">') + '</div>';
+    h += '<button class="btn" id="ci-save" data-id="' + esc(isNew ? '' : it.id) + '" data-barcode="' + esc(it.barcode || '') + '">' + (isNew ? tl('إضافة', 'Add') : tl('حفظ', 'Save')) + '</button>';
+    if (isNew && it.barcode) h += '<button class="btn ghost" id="ct-scan">' + tl('حفظ ومسح التالي', 'Save & scan next') + '</button>';
+    if (!isNew) h += '<button class="btn danger" id="ci-del" data-id="' + esc(it.id) + '">' + tl('حذف من العربة', 'Remove from cart') + '</button>';
+    openSheet(h);
+    if (isNew && !it.price) setTimeout(function () { var p = $('#ci-price'); if (p) p.focus(); }, 250);
+  }
+  function saveCartItem(el) {
+    var p = { name: $('#ci-name').value, price: num($('#ci-price').value), qty: $('#ci-qty').value };
+    if (el && el.dataset.id) C.cartUpdate(state, el.dataset.id, p);
+    else C.cartAdd(state, Object.assign(p, { barcode: el ? el.dataset.barcode : '' }));
+    closeSheet();
+    return save().then(render);
+  }
+  function scanItem() {
+    // «حفظ ومسح التالي» داخل نافذة منتج جديد: احفظه أولا
+    var pending = $('#ci-save');
+    var first = pending && !pending.dataset.id ? saveCartItem(pending) : Promise.resolve();
+    first.then(function () { return call('scanItem'); }).then(function (r) {
+      if (!r) return;
+      var known = C.product(state, r.barcode);
+      openCartItem({ barcode: r.barcode || '', price: r.price || (known && known.price) || 0, name: known ? known.name : '', qty: 1 }, true);
+    }, function (e) { toast(String(e && e.message || e)); });
+  }
+  function openPay() {
+    var t = C.cartTotals(state);
+    var h = '<h2>' + tl('تسجيل المشتريات', 'Record purchase') + '</h2><p class="muted">' + tl('يُسجَّل الإجمالي ', 'The total of ') + '<b>' + money(t.total) + '</b>' +
+      tl(' مصروفا تحت «بقالة ومقاضي»، وتوضع ✓ على ما يطابقه في الطلبات، ثم تُفرَّغ العربة.', ' is recorded under Groceries, matching to-buy items are ticked, and the cart is emptied.') + '</p>' +
+      field(tl('المتجر', 'Store'), '<input class="in" id="pay-store" placeholder="' + tl('لولو', 'Lulu') + '">') +
+      '<button class="btn" id="pay-ok">' + tl('تسجيل', 'Record') + '</button>';
+    openSheet(h);
+  }
+
   // ------------------------------------------------------------ اسأل عن صرفك (Claude بمفتاحك، بسقف 2$)
   // المحادثة في الذاكرة فقط ولا تُحفظ. ما يُرسل: ملخص core.aiInstructions (بلا أرقام حسابات ولا نص رسائل)
   var ai = { status: null, msgs: [], view: [], busy: false, system: '' };
@@ -700,7 +791,7 @@
     }
     h += aiMeter();
     if (!ai.view.length) {
-      h += '<div class="small muted" style="margin:6px 2px 8px">' + tl('جرّب:', 'Try:') + '</div><div class="chips">' +
+      h += '<div class="small muted" style="margin:6px 2px 8px">' + tl('جرّب:', 'Try:') + '</div><div class="aichips">' +
         [tl('وين أصرف أكثر؟', 'Where do I spend the most?'), tl('هل صرفي هذا الشهر أعلى من الشهر الماضي؟', 'Am I spending more than last month?'),
          tl('كيف أوفر 50 ريال الشهر الجاي؟', 'How can I save 50 next month?'), tl('هل أقدر أكمل الشهر بالميزانية الباقية؟', 'Can I finish the month on what is left?')]
           .map(function (q) { return '<button class="chip" data-aiq="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>';
@@ -907,6 +998,17 @@
     if (el.dataset.tab) return go(el.dataset.tab);
     if (el.dataset.go) return go(el.dataset.go);
     if (el.dataset.aiq) return aiSend(el.dataset.aiq);
+    if (el.dataset.lists) { listTab = el.dataset.lists; return go('lists'); }
+    if (el.dataset.shop) { C.toggleShopItem(state, el.dataset.shop); call('haptic'); return save().then(render); }
+    if (el.dataset.shopdel) { C.deleteShopItem(state, el.dataset.shopdel); return save().then(render); }
+    if (el.dataset.cedit) { var ci = state.cart.items.find(function (x) { return x.id === el.dataset.cedit; }); return ci && openCartItem(ci, false); }
+    if (el.dataset.cq) {
+      var cq = state.cart.items.find(function (x) { return x.id === el.dataset.cq; });
+      if (!cq) return;
+      if (cq.qty + +el.dataset.d < 1) { if (!confirm(tl('حذف ', 'Remove ') + cq.name + '؟')) return; C.cartRemove(state, cq.id); }
+      else C.cartUpdate(state, cq.id, { qty: cq.qty + +el.dataset.d });
+      return save().then(render);
+    }
     if (el.id === 'addBtn') return openAdd('manual');
     if (el.dataset.pay) return markPaid(el.dataset.pay);
     if (el.dataset.tx) return openEdit(el.dataset.tx);
@@ -947,6 +1049,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.n) { state.settings.notify[t.dataset.n] = t.checked; save(); }
+    if (t.classList.contains('ct-qty')) { C.cartUpdate(state, t.dataset.id, { qty: t.value }); save().then(render); return; }
     if (t.id === 's-lang' || t.id === 'o-lang') {
       state.settings.lang = t.value === 'en' ? 'en' : 'ar';
       call('setLanguage', state.settings.lang);
@@ -966,6 +1069,13 @@
   });
 
   document.addEventListener('submit', function (e) {
+    if (e.target.id === 'shopForm') {
+      e.preventDefault();
+      var txt = $('#shopText').value, mq = txt.match(/\s*[×xX*]\s*(\d{1,3})\s*$/);
+      var added = C.addShopItem(state, { name: mq ? txt.slice(0, mq.index) : txt, qty: mq ? +mq[1] : 1 });
+      if (!added) return;
+      return save().then(function () { render(); var i = $('#shopText'); if (i) i.focus(); });
+    }
     if (e.target.id !== 'quick') return;
     e.preventDefault();
     var raw = $('#quickText').value;
@@ -1101,6 +1211,19 @@
     },
     'g-del': function (el) { C.deleteGoal(state, el.dataset.id); closeSheet(); save().then(render); },
     's-shortcuts': function () { call('openShortcuts'); },
+    'sh-clear': function () { C.clearDoneShop(state); save().then(render); },
+    'ct-scan': function () { scanItem(); },
+    'ct-manual': function () { openCartItem({ qty: 1 }, true); },
+    'ci-save': function (el) { saveCartItem(el); },
+    'ci-del': function (el) { C.cartRemove(state, el.dataset.id); closeSheet(); save().then(render); },
+    'ct-clear': function () { if (confirm(tl('تفريغ العربة؟', 'Empty the cart?'))) { C.cartClear(state); save().then(render); } },
+    'ct-pay': function () { openPay(); },
+    'pay-ok': function () {
+      var r = C.cartCheckout(state, { merchant: $('#pay-store').value }, new Date());
+      closeSheet();
+      if (r.status === 'empty') return;
+      save(tl('سُجّل ', 'Recorded ') + money(r.total) + (r.ticked ? tl(' · ✓ ', ' · ✓ ') + r.ticked : '')).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
+    },
     'ai-send': function () { var q = $('#ai-q'); aiSend(q && q.value); },
     'ai-new': function () { ai.msgs = []; ai.view = []; render(); },
     'ai-key-save': function () {
@@ -1156,7 +1279,7 @@
 
   function render() {
     applyLang();
-    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk }[tab]();
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk, lists: viewLists }[tab]();
     $('#view').innerHTML = v;
     $('#tabbar').innerHTML = tabbar();
   }

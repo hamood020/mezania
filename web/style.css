@@ -314,7 +314,7 @@ textarea.in { min-height: 110px; resize: vertical; }
 .askcta .grow { display: flex; flex-direction: column; gap: 2px; }
 .aimeter { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px 2px; margin-bottom: 10px; }
 .aisteps { padding-inline-start: 18px; margin: 8px 0 10px; line-height: 1.7; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.aichips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .chip { border: 1px solid var(--line); background: var(--soft); color: var(--soft-ink); border-radius: 99px; padding: 8px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
 .chat { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .msg { max-width: 86%; padding: 10px 12px; border-radius: 16px; line-height: 1.6; font-size: 14.5px; }
@@ -326,3 +326,20 @@ textarea.in { min-height: 110px; resize: vertical; }
 .askbar { display: flex; gap: 8px; align-items: flex-end; }
 .askbar textarea { flex: 1; resize: none; min-height: 48px; }
 .askbar .btn { width: auto; padding-inline: 18px; margin: 0; }
+
+/* الطلبات وعربة التسوق */
+.listtiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
+.listtiles button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; font: inherit; color: inherit; cursor: pointer; text-align: start; }
+.listtiles .e { font-size: 22px; }
+.shoprow { gap: 10px; }
+.shoprow .tick { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--brand); background: transparent; color: #fff; font-weight: 700; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.shoprow.done .tick { background: var(--brand); }
+.shoprow.done .grow { text-decoration: line-through; opacity: .5; }
+.shoprow .x, .cartrow .x { background: none; border: 0; font-size: 22px; color: var(--muted); padding: 0 4px; cursor: pointer; }
+.carttotal { text-align: center; }
+.carttotal .big { font-size: 34px; font-weight: 800; margin: 2px 0; }
+.cartrow { gap: 8px; align-items: center; }
+.cartrow .cname { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; min-width: 0; }
+.qty { display: flex; align-items: center; gap: 4px; flex: none; }
+.qty button { width: 30px; height: 30px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); color: var(--soft-ink); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+.qty input { width: 44px; height: 30px; text-align: center; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; }

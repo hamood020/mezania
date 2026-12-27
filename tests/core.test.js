@@ -485,3 +485,38 @@ test('الإشعارات: الافتراضي هادئ، والمستخدم ال�
   const r = C.ingestSms(s, { text: 'تم خصم 3.000 ر.ع من حسابك لدى Cafe Nero', sender: 'Bank' });
   assert.equal(r.notifications.length, 0);
 });
+
+test('الطلبات: إضافة وعلامة «تم» وحذف المنتهي', () => {
+  const s = C.defaultState();
+  const a = C.addShopItem(s, { name: '  حليب ' }); C.addShopItem(s, { name: 'خبز', qty: 2 });
+  assert.equal(C.addShopItem(s, { name: ' ' }), null);
+  assert.equal(a.name, 'حليب'); assert.equal(s.shopping[1].qty, 2);
+  C.toggleShopItem(s, a.id); assert.equal(a.done, true);
+  C.clearDoneShop(s); assert.deepEqual(s.shopping.map(x => x.name), ['خبز']);
+});
+
+test('العربة: الكمية والإجمالي، وتذكّر المنتج بالباركود، والدفع يسجل مصروفا ويضع «تم» على الطلبات', () => {
+  const s = C.migrate(null);
+  C.addShopItem(s, { name: 'حليب' }); C.addShopItem(s, { name: 'رز' });
+  const m = C.cartAdd(s, { barcode: '6281007', name: 'حليب المراعي', price: 0.65 });
+  C.cartAdd(s, { barcode: '6281007' }); // مسح مرة ثانية: نفس المنتج، الكمية 2
+  assert.equal(m.qty, 2);
+  C.cartAdd(s, { name: 'تفاح', price: 1.2, qty: 3 });
+  assert.deepEqual(C.cartTotals(s), { total: 4.9, count: 5, lines: 2 });
+  C.cartUpdate(s, m.id, { qty: 1 });
+  assert.equal(C.cartTotals(s).total, 4.25);
+  C.cartClear(s);
+  const again = C.cartAdd(s, { barcode: '6281007' });
+  assert.equal(again.name, 'حليب المراعي'); assert.equal(again.price, 0.65);
+  const r = C.cartCheckout(s, { merchant: 'لولو' });
+  assert.equal(r.total, 0.65); assert.equal(r.txn.category, 'groceries'); assert.equal(r.txn.merchant, 'لولو');
+  assert.equal(r.ticked, 1); assert.equal(s.shopping.find(x => x.name === 'حليب').done, true);
+  assert.equal(s.cart.items.length, 0);
+  assert.equal(C.cartCheckout(s, {}).status, 'empty');
+});
+
+test('سعر الرف: الرقم الأكبر خطا، ويفضل ثلاث خانات عشرية', () => {
+  assert.equal(C.shelfPrice([{ text: 'Almarai Milk 1L', h: 20 }, { text: '0.650', h: 80 }, { text: 'Unit 0.65/L', h: 15 }]), 0.65);
+  assert.equal(C.shelfPrice([{ text: 'ر.ع 1.250', h: 60 }, { text: '12.50', h: 30 }]), 1.25);
+  assert.equal(C.shelfPrice([{ text: 'no price', h: 50 }]), null);
+});

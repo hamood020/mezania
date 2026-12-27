@@ -54,6 +54,14 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return (nil, error.localizedDescription)
             }
 
+        case "scanItem":
+            guard let presenter else { return (NSNull(), nil) }
+            do {
+                return (orNull(try await ItemScanner.run(from: presenter)), nil)
+            } catch {
+                return (nil, error.localizedDescription)
+            }
+
         case "pickPhoto":
             guard let presenter, let image = await Pickers.pickImage(from: presenter),
                   let cg = image.cgImage else { return (NSNull(), nil) }

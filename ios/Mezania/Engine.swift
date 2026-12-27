@@ -67,6 +67,14 @@ final class Engine {
         return object(r?.toString()) as? [String: Any] ?? [:]
     }
 
+    // سعر الرف في ماسح العربة: [{text, h}] → رقم أو nil
+    func shelfPrice(_ pieces: [[String: Any]]) -> Double? {
+        guard !pieces.isEmpty else { return nil }
+        let r = invoke("shelfPrice", [pieces])
+        guard let r, r.isNumber else { return nil }
+        return r.toDouble()
+    }
+
     // تثبيت الإجمالي في الكاميرا الحية: ثلاث قراءات متتالية متطابقة
     func resetStabilizer() {
         lock.lock(); defer { lock.unlock() }

@@ -492,7 +492,10 @@
       accounts: [],
       merchants: {},
       notified: {},
-      seen: []
+      seen: [],
+      shopping: [],
+      cart: { items: [] },
+      products: {}
     };
   }
 
@@ -514,7 +517,9 @@
     s.settings.limits = s.settings.limits || {};
     if (!Array.isArray(s.settings.fixed)) s.settings.fixed = [];
     s.settings.savings = +s.settings.savings || 0;
-    ['txns', 'goals', 'seen', 'accounts'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    ['txns', 'goals', 'seen', 'accounts', 'shopping'].forEach(function (k) { if (!Array.isArray(s[k])) s[k] = []; });
+    if (!s.cart || !Array.isArray(s.cart.items)) s.cart = { items: [] };
+    if (!s.products || typeof s.products !== 'object') s.products = {};
     // تطبيع الحسابات: نوع صالح، عملة، رصيد افتتاحي رقمي
     s.accounts = s.accounts.map(function (a) {
       return { id: a.id || newId(), name: String(a.name || L('حساب', 'Account')).slice(0, 40),
@@ -1609,6 +1614,97 @@
       message: message, notifications: r.notifications || [], plan: plan(state, now) });
   }
 
+  // ---------------------------------------------------------------- الطلبات وعربة التسوق
+  // الطلبات: أغراض تنوي شراءها مع علامة «تم». العربة: ما في السلة الآن بالباركود والسعر والكمية،
+  // لتدقق الإجمالي قبل المحاسبة. الأسعار تُحفظ لكل باركود ليُعرف المنتج إذا مسحته مرة أخرى.
+  function cleanName(s) { return String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60); }
+  function posQty(q) { q = Math.floor(+q); return q > 0 ? Math.min(q, 999) : 1; }
+  function addShopItem(state, p) {
+    var name = cleanName(p && p.name);
+    if (!name) return null;
+    var it = { id: newId(), name: name, qty: posQty(p.qty), done: false, at: new Date().toISOString() };
+    state.shopping.push(it);
+    return it;
+  }
+  function updateShopItem(state, id, patch) {
+    var it = state.shopping.find(function (x) { return x.id === id; });
+    if (!it) return null;
+    if (patch.name !== undefined && cleanName(patch.name)) it.name = cleanName(patch.name);
+    if (patch.qty !== undefined) it.qty = posQty(patch.qty);
+    if (patch.done !== undefined) it.done = !!patch.done;
+    return it;
+  }
+  function toggleShopItem(state, id) {
+    var it = state.shopping.find(function (x) { return x.id === id; });
+    if (it) it.done = !it.done;
+    return it || null;
+  }
+  function deleteShopItem(state, id) { state.shopping = state.shopping.filter(function (x) { return x.id !== id; }); }
+  function clearDoneShop(state) { state.shopping = state.shopping.filter(function (x) { return !x.done; }); }
+
+  function product(state, barcode) { return barcode && state.products[barcode] || null; }
+  function cartAdd(state, p) {
+    var barcode = String(p.barcode || '').replace(/\s+/g, '').slice(0, 40);
+    var known = product(state, barcode);
+    var price = +p.price > 0 ? round(+p.price, 3) : known ? known.price : 0;
+    var name = cleanName(p.name) || (known && known.name) || (barcode ? L('منتج ', 'Item ') + barcode.slice(-4) : L('منتج', 'Item'));
+    var qty = posQty(p.qty);
+    var it = barcode && state.cart.items.find(function (x) { return x.barcode === barcode && Math.abs(x.price - price) < 0.0005; });
+    if (it) { it.qty = Math.min(999, it.qty + qty); if (cleanName(p.name)) it.name = name; }
+    else { it = { id: newId(), barcode: barcode, name: name, price: price, qty: qty }; state.cart.items.push(it); }
+    if (barcode) state.products[barcode] = { name: it.name, price: it.price, at: new Date().toISOString() };
+    return it;
+  }
+  function cartUpdate(state, id, patch) {
+    var it = state.cart.items.find(function (x) { return x.id === id; });
+    if (!it) return null;
+    if (patch.name !== undefined && cleanName(patch.name)) it.name = cleanName(patch.name);
+    if (patch.price !== undefined && +patch.price >= 0) it.price = round(+patch.price, 3);
+    if (patch.qty !== undefined) it.qty = posQty(patch.qty);
+    if (it.barcode) state.products[it.barcode] = { name: it.name, price: it.price, at: new Date().toISOString() };
+    return it;
+  }
+  function cartRemove(state, id) { state.cart.items = state.cart.items.filter(function (x) { return x.id !== id; }); }
+  function cartClear(state) { state.cart.items = []; }
+  function cartTotals(state) {
+    var total = 0, count = 0;
+    state.cart.items.forEach(function (x) { total += x.price * x.qty; count += x.qty; });
+    return { total: round(total, 3), count: count, lines: state.cart.items.length };
+  }
+  // «تم الدفع»: يسجل الإجمالي مصروفا واحدا، ويضع «تم» على الطلبات التي في العربة، ويفرّغ العربة
+  function cartCheckout(state, p, now) {
+    useLang(state);
+    p = p || {};
+    var t = cartTotals(state);
+    if (!(t.total > 0)) return { status: 'empty' };
+    var names = state.cart.items.map(function (x) { return x.name.toLowerCase(); });
+    var note = state.cart.items.map(function (x) { return x.name + (x.qty > 1 ? ' ×' + x.qty : ''); }).join('، ').slice(0, 400);
+    var r = addTxn(state, { type: 'debit', amount: t.total, category: p.category || 'groceries',
+      merchant: cleanName(p.merchant) || L('مشتريات', 'Shopping'), note: note, accountId: p.accountId, source: 'cart' }, now);
+    var ticked = 0;
+    state.shopping.forEach(function (s) {
+      var n = s.name.toLowerCase();
+      if (!s.done && names.some(function (c) { return c.indexOf(n) !== -1 || n.indexOf(c) !== -1; })) { s.done = true; ticked++; }
+    });
+    cartClear(state);
+    return { status: r.status, txn: r.txn, total: t.total, ticked: ticked, notifications: r.notifications || [] };
+  }
+  // سعر الرف من نص الكاميرا: الرقم الأكبر خطا، بثلاث خانات عشرية أو اثنتين
+  function shelfPrice(pieces) {
+    var best = null;
+    (pieces || []).forEach(function (p) {
+      var txt = normalize(String(p.text || ''));
+      var re = /(\d{1,4})[.,](\d{3}|\d{2})(?!\d)/g, m;
+      while ((m = re.exec(txt))) {
+        var v = +(m[1] + '.' + m[2]);
+        if (!(v > 0) || v > 5000) continue;
+        var score = (+p.h || 1) * (m[2].length === 3 ? 1.2 : 1) * (/omr|ر\.?ع|ريال|rial/i.test(txt) ? 1.3 : 1);
+        if (!best || score > best.score) best = { value: v, score: score };
+      }
+    });
+    return best ? best.value : null;
+  }
+
   // ---------------------------------------------------------------- سؤال الذكاء الاصطناعي (على الجهاز)
   // ملخص قصير يناسب نموذج Apple المدمج: بلا أرقام حسابات ولا نص رسائل
   function scrub(s) {
@@ -1678,6 +1774,8 @@
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
     rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
     processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult,
-    quickAdd: quickAdd, quickAddJSON: quickAddJSON, aiContext: aiContext, aiInstructions: aiInstructions
+    quickAdd: quickAdd, quickAddJSON: quickAddJSON, aiContext: aiContext, aiInstructions: aiInstructions,
+    addShopItem: addShopItem, updateShopItem: updateShopItem, toggleShopItem: toggleShopItem, deleteShopItem: deleteShopItem, clearDoneShop: clearDoneShop,
+    product: product, cartAdd: cartAdd, cartUpdate: cartUpdate, cartRemove: cartRemove, cartClear: cartClear, cartTotals: cartTotals, cartCheckout: cartCheckout, shelfPrice: shelfPrice
   };
 });
