@@ -307,3 +307,22 @@ textarea.in { min-height: 110px; resize: vertical; }
 
 /* رصيد سالب */
 .num.neg { color: var(--bad); }
+
+/* اسأل عن صرفك */
+.askcta { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.askcta > span:first-child { font-size: 22px; }
+.askcta .grow { display: flex; flex-direction: column; gap: 2px; }
+.aimeter { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px 2px; margin-bottom: 10px; }
+.aisteps { padding-inline-start: 18px; margin: 8px 0 10px; line-height: 1.7; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chip { border: 1px solid var(--line); background: var(--soft); color: var(--soft-ink); border-radius: 99px; padding: 8px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.chat { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.msg { max-width: 86%; padding: 10px 12px; border-radius: 16px; line-height: 1.6; font-size: 14.5px; }
+.msg.me { align-self: flex-start; background: var(--brand); color: #fff; border-end-start-radius: 4px; }
+.msg.bot { align-self: flex-end; background: var(--card); border: 1px solid var(--line); border-end-end-radius: 4px; }
+.msg.err { color: #c62828; }
+.msg.typing { opacity: .7; }
+.msg .cost { display: block; font-size: 10.5px; opacity: .55; margin-top: 4px; direction: ltr; text-align: end; }
+.askbar { display: flex; gap: 8px; align-items: flex-end; }
+.askbar textarea { flex: 1; resize: none; min-height: 48px; }
+.askbar .btn { width: auto; padding-inline: 18px; margin: 0; }

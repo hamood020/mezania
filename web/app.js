@@ -41,7 +41,22 @@
     printReport: function () { window.print(); return true; },
     haptic: function () { return true; },
     openShortcuts: function () { toast(T('يفتح تطبيق الاختصارات على الآيفون')); return true; },
-    setLanguage: function () { return true; }
+    setLanguage: function () { return true; },
+    // محاكاة Claude في المتصفح: لا اتصال، رد تجريبي من الملخص المحلي
+    aiStatus: function () { return { hasKey: !!localStorage.getItem('mz-ai-key'), spent: +(localStorage.getItem('mz-ai-spent') || 0), cap: 2 }; },
+    aiSaveKey: function (a) {
+      if (!/^sk-ant-/.test((a.key || '').trim())) return Promise.reject(new Error(tl('المفتاح يبدأ عادة بـ sk-ant-', 'The key usually starts with sk-ant-')));
+      localStorage.setItem('mz-ai-key', '1'); return true;
+    },
+    aiDeleteKey: function () { localStorage.removeItem('mz-ai-key'); return true; },
+    aiAsk: function (a) {
+      var s = C.summary(state, new Date()), top = s.byCategory[0];
+      var spent = +(localStorage.getItem('mz-ai-spent') || 0) + 0.012;
+      localStorage.setItem('mz-ai-spent', spent);
+      var text = (top ? C.L('أكثر صرفك هذه الفترة على ', 'Your top spending this period is ') + top.name + ': ' + C.formatMoney(top.spent, s.currency) : C.L('لا توجد مصاريف بعد.', 'No spending yet.')) +
+        '\n' + C.L('(رد تجريبي في المتصفح — على الآيفون يجيب Claude)', '(Browser demo reply — Claude answers on the iPhone)');
+      return new Promise(function (ok) { setTimeout(function () { ok({ text: text, content: [{ type: 'text', text: text }], cost: 0.012, spent: spent, cap: 2 }); }, 700); });
+    }
   };
 
   // ------------------------------------------------------------ الأيقونات
@@ -90,7 +105,8 @@
   function reschedule() {
     call('schedule', C.plan(state, new Date()));
   }
-  function notifyAll(list) { (list || []).forEach(function (n) { call('notify', n); }); }
+  // داخل التطبيق يكفي التنبيه على الشاشة: لا نرسل إشعارا عن حركة أدخلتها بنفسك، فقط تجاوز الحدود
+  function notifyAll(list) { (list || []).filter(function (n) { return String(n.id).indexOf('th-') === 0; }).forEach(function (n) { call('notify', n); }); }
 
   window.onNativeEvent = function (name, data) {
     if (name === 'stateChanged' && data) { state = C.migrate(JSON.parse(data)); render(); }
@@ -394,6 +410,7 @@
     var ins = C.insights(state, new Date());
     var h = header({ title: T('التحليل'), short: true, right: eyeBtn() });
     h += '<div class="body" style="margin-top:14px">';
+    h += '<button class="card askcta" data-go="ask"><span>✨</span><span class="grow"><b>' + tl('اسأل عن صرفك', 'Ask about your spending') + '</b><span class="small muted">' + tl('مثل: وين أصرف أكثر؟ (Claude بمفتاحك)', 'e.g. Where do I spend the most? (Claude, your key)') + '</span></span>' + icon('chev') + '</button>';
     h += rangePicker() + rangeSummaryCard();
     h += weekdayCard();
     h += T('<div class="card"><div class="row between" style="margin-bottom:10px"><b>الصرف شهريا</b><span class="small muted">دون الالتزامات الثابتة</span></div>') + monthBars(s.history) + '</div>';
@@ -651,6 +668,79 @@
     return h + '</div>';
   }
 
+  // ------------------------------------------------------------ اسأل عن صرفك (Claude بمفتاحك، بسقف 2$)
+  // المحادثة في الذاكرة فقط ولا تُحفظ. ما يُرسل: ملخص core.aiInstructions (بلا أرقام حسابات ولا نص رسائل)
+  var ai = { status: null, msgs: [], view: [], busy: false, system: '' };
+  var AI_MAX_TURNS = 8;
+  function aiRefresh() {
+    return call('aiStatus').then(function (s) { ai.status = s || { hasKey: false, spent: 0, cap: 2 }; if (tab === 'ask') render(); });
+  }
+  function usd(x) { return '$' + (+x || 0).toFixed(2); }
+  function aiMeter() {
+    var s = ai.status, p = Math.min(1, (s.spent || 0) / (s.cap || 2));
+    return '<div class="aimeter"><div class="row between small"><span>' + tl('المصروف من سقف Claude', 'Claude spending cap') + '</span><b>' + usd(s.spent) + ' / ' + usd(s.cap) + '</b></div>' +
+      '<div class="bar"><div class="track"><div class="fill" style="width:' + (p * 100).toFixed(1) + '%' + (p > 0.85 ? ';background:#d9534f' : '') + '"></div></div></div></div>';
+  }
+  function viewAsk() {
+    var back = '<button class="ib" data-go="analysis" aria-label="' + tl('رجوع', 'Back') + '">' + icon('back') + '</button>';
+    var h = header({ title: tl('اسأل عن صرفك', 'Ask about your spending'), short: true, left: back });
+    h += '<div class="body" style="margin-top:14px">';
+    if (!ai.status) { aiRefresh(); return h + '<div class="empty">…</div></div>'; }
+    if (!ai.status.hasKey) {
+      h += '<div class="card"><b>' + tl('شغّل الذكاء الاصطناعي بمفتاحك', 'Turn on AI with your own key') + '</b>' +
+        '<ol class="small muted aisteps">' +
+        '<li>' + tl('افتح console.anthropic.com وأنشئ حسابا (غير حساب claude.ai).', 'Open console.anthropic.com and create an account (separate from claude.ai).') + '</li>' +
+        '<li>' + tl('من Billing اشحن 2$ فقط، أو ضع حدا شهريا للصرف.', 'In Billing add just $2 of credit, or set a monthly spend limit.') + '</li>' +
+        '<li>' + tl('من API Keys أنشئ مفتاحا وانسخه، ثم الصقه هنا.', 'In API Keys create a key, copy it, and paste it here.') + '</li></ol>' +
+        '<input class="in" id="ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" dir="ltr">' +
+        '<button class="btn" id="ai-key-save">' + tl('حفظ المفتاح', 'Save key') + '</button>' +
+        '<p class="small muted">' + tl('يُحفظ المفتاح في Keychain على جهازك فقط. التطبيق لا يرسل أي سؤال قد يتجاوز به مجموع الصرف 2$.', 'The key stays in your device Keychain. The app never sends a question that could push total spending past $2.') + '</p></div>';
+      h += privacyNote();
+      return h + '</div>';
+    }
+    h += aiMeter();
+    if (!ai.view.length) {
+      h += '<div class="small muted" style="margin:6px 2px 8px">' + tl('جرّب:', 'Try:') + '</div><div class="chips">' +
+        [tl('وين أصرف أكثر؟', 'Where do I spend the most?'), tl('هل صرفي هذا الشهر أعلى من الشهر الماضي؟', 'Am I spending more than last month?'),
+         tl('كيف أوفر 50 ريال الشهر الجاي؟', 'How can I save 50 next month?'), tl('هل أقدر أكمل الشهر بالميزانية الباقية؟', 'Can I finish the month on what is left?')]
+          .map(function (q) { return '<button class="chip" data-aiq="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>';
+    }
+    h += '<div class="chat">' + ai.view.map(function (m) {
+      return '<div class="msg ' + m.who + '">' + esc(m.text).replace(/\n/g, '<br>') + (m.cost != null ? '<span class="cost">' + usd(m.cost) + '</span>' : '') + '</div>';
+    }).join('') + (ai.busy ? '<div class="msg bot typing">' + tl('يفكر…', 'Thinking…') + '</div>' : '') + '</div>';
+    var full = ai.msgs.filter(function (m) { return m.role === 'user'; }).length >= AI_MAX_TURNS;
+    if (full) h += '<div class="tip">' + icon('bulb') + '<div>' + tl('طالت المحادثة. ابدأ محادثة جديدة ليبقى السؤال رخيصا.', 'This chat is long. Start a new one to keep questions cheap.') + '</div></div>';
+    else h += '<div class="askbar"><textarea class="in" id="ai-q" rows="2" placeholder="' + tl('اكتب سؤالك…', 'Type your question…') + '"' + (ai.busy ? ' disabled' : '') + '></textarea>' +
+      '<button class="btn" id="ai-send"' + (ai.busy ? ' disabled' : '') + '>' + tl('إرسال', 'Send') + '</button></div>';
+    h += '<div class="row" style="gap:8px;margin-top:6px">' + (ai.view.length ? '<button class="btn ghost" id="ai-new">' + tl('محادثة جديدة', 'New chat') + '</button>' : '') +
+      '<button class="btn ghost" id="ai-key-del">' + tl('حذف المفتاح', 'Remove key') + '</button></div>';
+    h += privacyNote();
+    return h + '</div>';
+  }
+  function privacyNote() {
+    return '<p class="small muted" style="margin:12px 4px">🔒 ' + tl('يُرسل لـ Claude ملخص قصير فقط: المبالغ والفئات وأسماء المتاجر والتواريخ. لا أرقام حسابات ولا نص رسائل البنك. المحادثة لا تُحفظ.',
+      'Only a short summary goes to Claude: amounts, categories, merchant names and dates. No account numbers and no bank message text. Chats are not saved.') + '</p>';
+  }
+  function aiSend(q) {
+    q = (q || '').trim();
+    if (!q || ai.busy) return;
+    if (!ai.msgs.length) ai.system = C.aiInstructions(state, new Date());
+    ai.msgs.push({ role: 'user', content: q });
+    ai.view.push({ who: 'me', text: q });
+    ai.busy = true; render();
+    var done = function () { ai.busy = false; render(); window.scrollTo(0, document.body.scrollHeight); };
+    Promise.resolve(call('aiAsk', { system: ai.system, messages: ai.msgs })).then(function (r) {
+      // نعيد محتوى الرد كما هو (مع كتل التفكير) ليستمر السياق صحيحا
+      ai.msgs.push({ role: 'assistant', content: r.content && r.content.length ? r.content : [{ type: 'text', text: r.text || '' }] });
+      ai.view.push({ who: 'bot', text: r.text || '…', cost: r.cost });
+      ai.status.spent = r.spent; ai.status.cap = r.cap || ai.status.cap;
+      done();
+    }, function (err) {
+      ai.msgs.pop(); ai.view.push({ who: 'bot err', text: String(err && err.message || err) });
+      done();
+    });
+  }
+
   // ------------------------------------------------------------ الإعدادات
   function viewSettings() {
     var st = state.settings, n = st.notify;
@@ -662,7 +752,7 @@
       T('<button class="lrow" id="b-edit"><span class="li">💼</span><span class="grow">الراتب ويوم نزوله</span><span class="muted small">') + money(st.income) + T(' · يوم ') + st.salaryDay + '</span>' + icon('chev') + '</button>' +
       T('<button class="lrow" data-go="budget"><span class="li">📌</span><span class="grow">الالتزامات الثابتة</span><span class="muted small">') + (nFixed ? nFixed + T(' التزام') : T('لا يوجد')) + '</span>' + icon('chev') + '</button>' +
       T('<label class="lrow"><span class="li">👁️</span><span class="grow">إخفاء المبالغ</span><span class="switch"><input type="checkbox" id="s-hide"') + (st.hideAmounts ? ' checked' : '') + '><i></i></span></label></div>';
-    h += '<div class="card list">' + T('<button class="lrow" data-go="shortcut"><span class="li">✉️</span><span class="grow">إعداد الاختصار لرسائل البنك</span>') + icon('chev') + '</button></div>';
+    h += '<div class="card list">' + T('<button class="lrow" data-go="shortcut"><span class="li">✉️</span><span class="grow">إعداد الاختصار لرسائل البنك</span>') + icon('chev') + '</button>' + '<button class="lrow" data-go="ask"><span class="li">✨</span><span class="grow">' + tl('الذكاء الاصطناعي (Claude)', 'AI assistant (Claude)') + '</span>' + icon('chev') + '</button></div>';
     h += T('<div class="card"><b style="display:block;margin-bottom:8px">العملة</b><select class="in" id="s-cur">') + Object.keys(C.CURRENCIES).map(function (k) {
       return '<option value="' + k + '"' + (k === st.currency ? ' selected' : '') + '>' + C.curName(k) + ' (' + C.curShort(k) + ')</option>';
     }).join('') + T('</select><p class="small muted" style="margin-bottom:0">تُحوَّل الحركات بالعملات الأخرى إلى عملتك بأسعار ثابتة تقريبية.</p></div>');
@@ -714,7 +804,7 @@
     h += field(T('المتجر أو الجهة'), '<input class="in" id="f-merchant" value="' + esc(t.merchant || '') + T('" placeholder="لولو">'));
     if (state.accounts.length) {
       h += field(T('الحساب'), T('<select class="in" id="f-account"><option value="">بدون تحديد</option>') + state.accounts.filter(function (a) { return !a.archived; }).map(function (a) {
-        return '<option value="' + esc(a.id) + '"' + (a.id === t.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>';
+        return '<option value="' + esc(a.id) + '"' + (a.id === (editing ? t.accountId : (t.accountId || C.defaultAccountId(state, t.account))) ? ' selected' : '') + '>' + esc(a.name) + '</option>';
       }).join('') + '</select>');
     }
     h += field(T('التاريخ'), '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
@@ -816,6 +906,7 @@
     if (el.hasAttribute('data-close')) return closeSheet();
     if (el.dataset.tab) return go(el.dataset.tab);
     if (el.dataset.go) return go(el.dataset.go);
+    if (el.dataset.aiq) return aiSend(el.dataset.aiq);
     if (el.id === 'addBtn') return openAdd('manual');
     if (el.dataset.pay) return markPaid(el.dataset.pay);
     if (el.dataset.tx) return openEdit(el.dataset.tx);
@@ -1010,6 +1101,16 @@
     },
     'g-del': function (el) { C.deleteGoal(state, el.dataset.id); closeSheet(); save().then(render); },
     's-shortcuts': function () { call('openShortcuts'); },
+    'ai-send': function () { var q = $('#ai-q'); aiSend(q && q.value); },
+    'ai-new': function () { ai.msgs = []; ai.view = []; render(); },
+    'ai-key-save': function () {
+      var k = $('#ai-key').value;
+      Promise.resolve(call('aiSaveKey', { key: k })).then(function () { toast(tl('حُفظ المفتاح', 'Key saved')); return aiRefresh(); }, function (e) { toast(String(e && e.message || e)); });
+    },
+    'ai-key-del': function () {
+      if (!confirm(tl('حذف مفتاح Claude من الجهاز؟', 'Remove the Claude key from this device?'))) return;
+      Promise.resolve(call('aiDeleteKey')).then(function () { ai.msgs = []; ai.view = []; return aiRefresh(); });
+    },
     's-paste': function () { openAdd('sms'); },
     's-export': function () { call('exportBackup', { json: C.exportBackup(state), name: 'mezania-' + C.dayKey(new Date()) + '.json' }); },
     's-csv': function () {
@@ -1055,7 +1156,7 @@
 
   function render() {
     applyLang();
-    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut }[tab]();
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk }[tab]();
     $('#view').innerHTML = v;
     $('#tabbar').innerHTML = tabbar();
   }

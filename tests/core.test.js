@@ -88,7 +88,7 @@ test('تُتجاهل رسائل أرقام الهواتف الكاملة', () =>
 
 // ------------------------------------------------------------ الإدخال والدمج والربط
 test('إضافة رسالة وتصنيفها وتنبيهها', () => {
-  const s = fresh();
+  const s = fresh(); s.settings.notify.txn = true;
   const r = C.ingestSms(s, { text: 'Purchase of OMR 6.300 at KFC MUSCAT', sender: 'Bank', receivedAt: at(15, 11) }, NOW);
   assert.equal(r.status, 'added');
   assert.equal(r.txn.category, 'food');
@@ -214,7 +214,7 @@ test('تنبيه 80٪ و100٪ مرة واحدة لكل فترة', () => {
 });
 
 test('جدول التنبيهات للساعات الأربع والعشرين القادمة فقط', () => {
-  const s = fresh();
+  const s = fresh(); Object.assign(s.settings.notify, { insight: true, evening: true });
   C.addTxn(s, { type: 'debit', amount: 20, date: at(15, 10) }, NOW);
   const p = C.plan(s, NOW); // الثلاثاء 15 ديسمبر ظهرا
   const ids = p.map(x => x.id);
@@ -404,7 +404,7 @@ test('رسالة البنك بمبلغ الالتزام قرب موعده تُط
 
 // ---------------------------------------------------------------- اللغة
 test('الإنجليزية: أسماء الفئات والعملة والتنبيهات والوصف تتبع لغة الإعدادات', () => {
-  const s = fresh({ lang: 'en' });
+  const s = fresh({ lang: 'en' }); Object.assign(s.settings.notify, { txn: true, insight: true, evening: true });
   const r = C.ingestSms(s, { text: 'Your account was debited with OMR 2.500 at SHELL', sender: 'Bank', receivedAt: at(15, 9) }, NOW);
   assert.equal(r.txn.category, 'car');
   assert.equal(C.CAT.car.name, 'Car');
@@ -439,4 +439,49 @@ test('تحويل وارد بصيغة «from NAME in your a/c» يقرأ اسم �
   assert.equal(r.txn.amount, 0.1);
   assert.equal(r.txn.merchant, 'KHALID MOHSIN ZAHRAN');
   assert.equal(r.txn.category, 'income_transfer');
+});
+
+test('ملخص الذكاء الاصطناعي: بلا أرقام حسابات ولا نص الرسالة، وقصير', () => {
+  const s = C.defaultState(); s.settings.income = 900;
+  C.ingestSms(s, { text: 'Dear Customer, You have sent OMR 5.400 to IMAN################HADI from your a/c 0366XXXXXXXX0011 on 23/12/2026 14:04:11 using Mobile Payment services. Txn Id BMCT016514313567. Avl Bal OMR 775.181.', sender: 'Bank' });
+  for (let i = 0; i < 300; i++) C.addTxn(s, { amount: 1 + i % 7, merchant: 'Shop ' + (i % 40) + ' 99887766', date: new Date(Date.now() - i * 3600e3 * 6).toISOString() });
+  const t = C.aiInstructions(s);
+  assert.ok(!/0366|0011|BMCT|775\.181|99887766|Dear Customer/.test(t), t);
+  assert.ok(t.includes('IMAN…HADI'));
+  assert.ok(t.length < 2600, 'length ' + t.length);
+  assert.ok(/Arabic/.test(t));
+  s.settings.lang = 'en';
+  assert.ok(/Reply in English/.test(C.aiInstructions(s)));
+});
+
+test('رسالة عربية «تم إجراء معاملة بمبلغ» خصم بنزين، والمكان بعد «في»', () => {
+  const r = C.parseSms('تم إجراء معاملة بمبلغ OMR 14.700 على بطاقتك التي تنتهي بالرقم\n9849 بتاريخ 2026-25-12 16:34 في SHELL OMAN - BARKA HIGH. BARKA. رصيدك الحالي OMR 156.829', 'BankMuscat', {});
+  assert.equal(r.kind, 'txn'); assert.equal(r.type, 'debit'); assert.equal(r.amount, 14.7);
+  assert.equal(r.merchant, 'SHELL OMAN - BARKA HIGH'); assert.equal(r.balance, 156.829); assert.equal(r.account, '9849');
+  assert.equal(C.guessCategory(r.merchant, 'debit'), 'car');
+});
+
+test('إيداع من رسالة أو يدوي بلا حساب محدد يدخل رصيد الحساب البنكي الوحيد', () => {
+  const s = C.defaultState();
+  const bank = C.addAccount(s, { name: 'مسقط', type: 'bank', opening: 100 });
+  C.addAccount(s, { name: 'نقد', type: 'cash' });
+  C.ingestSms(s, { text: 'تم إيداع مبلغ 50.000 ر.ع في حسابك رقم XXXX0011. رصيدك الحالي 825.181 ر.ع', sender: 'Bank' });
+  C.addTxn(s, { type: 'credit', amount: 10, merchant: 'هدية' });
+  C.addTxn(s, { type: 'debit', amount: 5, merchant: 'x', accountId: '' }); // «بدون تحديد» يُحترم
+  const b = C.accountBalances(s).find(x => x.id === bank.id);
+  assert.equal(b.balance, 160);
+});
+
+test('الإشعارات: الافتراضي هادئ، والمستخدم القديم تُطفأ له إشعارات كل حركة والعصر والمساء مرة واحدة', () => {
+  const fresh = C.migrate(null);
+  assert.equal(fresh.settings.notify.txn, false); assert.equal(fresh.settings.notify.evening, false); assert.equal(fresh.settings.notify.morning, true);
+  const old = C.defaultState(); delete old.settings.notifyQuiet;
+  Object.assign(old.settings.notify, { txn: true, insight: true, evening: true });
+  const m = C.migrate(JSON.parse(JSON.stringify(old)));
+  assert.equal(m.settings.notify.txn, false); assert.equal(m.settings.notify.insight, false); assert.equal(m.settings.notify.evening, false);
+  m.settings.notify.evening = true; // اختيار المستخدم بعد ذلك يبقى
+  assert.equal(C.migrate(JSON.parse(JSON.stringify(m))).settings.notify.evening, true);
+  const s = C.defaultState();
+  const r = C.ingestSms(s, { text: 'تم خصم 3.000 ر.ع من حسابك لدى Cafe Nero', sender: 'Bank' });
+  assert.equal(r.notifications.length, 0);
 });

@@ -266,7 +266,7 @@
     promo: /\boffer\b|promo|% ?off|\bwin\b|cashback offer|exclusive|limited time|عرض|عروض|تخفيض|اربح|استمتع ب|خصم \d+ ?%|\d+ ?% خصم/i,
     reminder: /reminder|due date|is due|payment due|will be debited|scheduled|تذكير|موعد الاستحقاق|تاريخ الاستحقاق|مستحق|سيتم خصم/i,
     balance: /\b(?:avl\.?|available|avail\.?|ledger|closing|current)?\s*bal(?:ance)?\b|الرصيد|رصيدك|رصيد/i,
-    debit: /debited|\bdebit\b(?! card)|purchase|was used|used at|used for|تم استخدام|spent|withdrawn|withdrawal|\bpaid\b|payment of|\bpos\b|transferred to|sent to|\b(?:have|has) sent\b|\bsent\s+(?:[A-Z]{3}|ر\.?ع)|charged|deducted|تم خصم|خصم مبلغ|خُصم|مدين|شراء|عملية شراء|سحب|دفع|مشتريات|تحويل إلى|تحويل الى|حوالة صادرة|سداد|مخصوم|أرسلت|ارسلت|حولت|حوّلت/i,
+    debit: /debited|\bdebit\b(?! card)|purchase|was used|used at|used for|تم استخدام|spent|withdrawn|withdrawal|\bpaid\b|payment of|\bpos\b|transferred to|sent to|\b(?:have|has) sent\b|\bsent\s+(?:[A-Z]{3}|ر\.?ع)|charged|deducted|تم خصم|خصم مبلغ|خُصم|مدين|شراء|عملية شراء|سحب|دفع|مشتريات|تحويل إلى|تحويل الى|حوالة صادرة|سداد|مخصوم|أرسلت|ارسلت|حولت|حوّلت|تم إجراء معاملة|تم اجراء معاملة|تمت معاملة|معاملة بمبلغ|عملية بمبلغ|تمت عملية/i,
     credit: /credited|\bcredit\b(?! card)|deposited|deposit|received|salary|refund|reversal|transferred from|إيداع|ايداع|أُودع|أودع|إضافة|اضافة|دائن|راتب|استرداد|حوالة واردة|تحويل وارد|تم استلام|استلمت/i
   };
 
@@ -480,7 +480,8 @@
         budget: 0,
         limits: {},
         smallThreshold: 0,
-        notify: { txn: true, thresholds: true, morning: true, insight: true, evening: true, weekly: true, recurring: true },
+        // الافتراضي هادئ: حد الصباح، تجاوز الميزانية، الالتزامات القادمة، وملخص أسبوعي. الباقي يُفعَّل من الإعدادات
+        notify: { txn: false, thresholds: true, morning: true, insight: false, evening: false, weekly: true, recurring: true }, notifyQuiet: true,
         onboarded: false,
         lang: 'ar',
         fixed: [],
@@ -505,8 +506,11 @@
     if (!s || typeof s !== 'object') return d;
     s.version = VERSION;
     s.rev = s.rev || 0;
+    var hadQuiet = !!(s.settings && s.settings.notifyQuiet);
     s.settings = Object.assign({}, d.settings, s.settings || {});
     s.settings.notify = Object.assign({}, d.settings.notify, (s.settings && s.settings.notify) || {});
+    // مرة واحدة للمستخدمين القدامى: إطفاء إشعار كل حركة وإشعاري العصر والمساء (كانت كثيرة ومزعجة)
+    if (!hadQuiet) { s.settings.notify.txn = false; s.settings.notify.insight = false; s.settings.notify.evening = false; s.settings.notifyQuiet = true; }
     s.settings.limits = s.settings.limits || {};
     if (!Array.isArray(s.settings.fixed)) s.settings.fixed = [];
     s.settings.savings = +s.settings.savings || 0;
@@ -566,12 +570,25 @@
       note: p.note || '',
       source: p.source || 'manual',
       account: p.account || '',
-      accountId: p.accountId || '',
+      accountId: p.accountId !== undefined ? (p.accountId || '') : defaultAccountId(state, p.account),
       receipt: p.receipt || '',
       balance: p.balance == null ? null : p.balance,
       linked: false,
       fixed: category === 'fixed'
     };
+  }
+
+  // الحساب الافتراضي لحركة بلا حساب محدد: حساب يحمل اسمه آخر أرقام البطاقة، وإلا الحساب البنكي الوحيد، وإلا الحساب النشط الوحيد
+  function defaultAccountId(state, digits) {
+    var act = (state.accounts || []).filter(function (a) { return !a.archived; });
+    if (!act.length) return '';
+    if (digits) {
+      var m = act.filter(function (a) { return String(a.name).indexOf(digits) !== -1; });
+      if (m.length === 1) return m[0].id;
+    }
+    var banks = act.filter(function (a) { return a.type === 'bank'; });
+    if (banks.length === 1) return banks[0].id;
+    return act.length === 1 ? act[0].id : '';
   }
 
   function sameAmount(a, b, base) { return Math.abs(amt(a, base) - amt(b, base)) < 0.005; }
@@ -1592,6 +1609,54 @@
       message: message, notifications: r.notifications || [], plan: plan(state, now) });
   }
 
+  // ---------------------------------------------------------------- سؤال الذكاء الاصطناعي (على الجهاز)
+  // ملخص قصير يناسب نموذج Apple المدمج: بلا أرقام حسابات ولا نص رسائل
+  function scrub(s) {
+    return String(s || '').replace(/\d[\d\sX*#x-]{3,}\d/g, '…').replace(/[\r\n|]+/g, ' ').trim().slice(0, 30);
+  }
+  function aiContext(state, now) {
+    useLang(state);
+    now = now ? new Date(now) : new Date();
+    var st = state.settings, base = st.currency, r = function (x) { return round(x || 0, 3); };
+    var s = summary(state, now);
+    var prev = previousPeriods(state, now, 1)[0];
+    var prevCats = prev ? periodTotals(state, prev).cats : {};
+    var lines = [];
+    lines.push('Today ' + dayKey(now) + '. Currency ' + base + '. Salary ' + r(st.income) + ' on day ' + st.salaryDay + '.');
+    lines.push('This period ' + s.period.start.slice(0, 10) + ' to ' + s.period.end.slice(0, 10) + ', day ' + (s.period.dayIndex + 1) + ' of ' + s.period.days +
+      ': budget ' + r(s.budget) + ', spent ' + r(s.spent) + ', remaining ' + r(s.remaining) + ', today spent ' + r(s.todaySpent) + ', daily limit ' + r(s.dailyLimit) + '.');
+    lines.push('By category this period (spent / last period / limit):');
+    var ids = {};
+    s.byCategory.forEach(function (c) { ids[c.id] = 1; });
+    Object.keys(prevCats).forEach(function (k) { if (CAT[k] && CAT[k].type === 'debit' && k !== 'fixed') ids[k] = 1; });
+    Object.keys(ids).forEach(function (k) {
+      var c = s.byCategory.find(function (x) { return x.id === k; });
+      lines.push('- ' + catName(k) + ': ' + r(c ? c.spent : 0) + ' / ' + r(prevCats[k]) + (c && c.limit ? ' / ' + r(c.limit) : ''));
+    });
+    if (st.fixed.length) lines.push('Fixed commitments (planned, not overspending): ' + st.fixed.slice(0, 8).map(function (f) { return scrub(f.name) + ' ' + r(+f.amount); }).join(', ') + '.');
+    lines.push('Last months spent: ' + s.history.map(function (h) { return h.label + ' ' + r(h.spent); }).join(', ') + '.');
+    var from = addDays(startOfDay(now), -90), m = {};
+    state.txns.forEach(function (t) {
+      if (!isSpend(t) || new Date(t.date) < from) return;
+      var k = scrub(t.merchant) || catName(t.category);
+      m[k] = m[k] || { n: 0, a: 0, c: t.category }; m[k].n++; m[k].a += amt(t, base);
+    });
+    var top = Object.keys(m).sort(function (a, b) { return m[b].a - m[a].a; }).slice(0, 10);
+    if (top.length) lines.push('Top places, last 90 days (total, times): ' + top.map(function (k) { return k + ' ' + r(m[k].a) + ' x' + m[k].n; }).join('; ') + '.');
+    var recent = state.txns.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 12);
+    if (recent.length) lines.push('Latest: ' + recent.map(function (t) {
+      return t.date.slice(5, 10) + ' ' + (t.type === 'credit' ? '+' : '-') + r(amt(t, base)) + ' ' + (scrub(t.merchant) || catName(t.category));
+    }).join('; ') + '.');
+    return lines.join('\n');
+  }
+  function aiInstructions(state, now) {
+    var ar = (state.settings.lang || 'ar') !== 'en';
+    return 'You are the budgeting assistant in the app Mezania. Answer questions about the user\'s own spending using only the data below. ' +
+      (ar ? 'Always reply in Arabic. ' : 'Reply in English. ') +
+      'Be short: a direct answer, then up to 3 bullet points with numbers in ' + state.settings.currency + '. ' +
+      'If the data cannot answer, say so. No investment advice.\n\nDATA:\n' + aiContext(state, now);
+  }
+
   function receiptJSON(text, base) { return JSON.stringify(parseReceipt(text, { base: base || 'OMR' })); }
 
   return {
@@ -1605,7 +1670,7 @@
     EVERY: EVERY, fixedStatus: fixedStatus, monthlyShare: monthlyShare,
     addGoal: addGoal, updateGoal: updateGoal, deleteGoal: deleteGoal,
     ACCOUNT_TYPES: ACCOUNT_TYPES, accountTypeName: accountTypeName, addAccount: addAccount, updateAccount: updateAccount, deleteAccount: deleteAccount,
-    accountById: accountById, accountBalances: accountBalances, addTransfer: addTransfer, deleteTransfer: deleteTransfer,
+    accountById: accountById, defaultAccountId: defaultAccountId, accountBalances: accountBalances, addTransfer: addTransfer, deleteTransfer: deleteTransfer,
     subPresets: subPresets, addSub: addSub, updateSub: updateSub, deleteSub: deleteSub, subscriptionsSummary: subscriptionsSummary,
     ROLES: ROLES, roleName: roleName, getSpace: getSpace, memberRole: memberRole, canEdit: canEdit, canManageMembers: canManageMembers,
     createSpace: createSpace, addMember: addMember, setMemberRole: setMemberRole, removeMember: removeMember, leaveSpace: leaveSpace,
@@ -1613,6 +1678,6 @@
     exportBackup: exportBackup, importBackup: importBackup, amt: amt, catName: catName,
     rangeOf: rangeOf, rangeSummary: rangeSummary, weekdayAverages: weekdayAverages, weekdays: weekdays, exportCSV: exportCSV,
     processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult,
-    quickAdd: quickAdd, quickAddJSON: quickAddJSON
+    quickAdd: quickAdd, quickAddJSON: quickAddJSON, aiContext: aiContext, aiInstructions: aiInstructions
   };
 });

@@ -1,4 +1,5 @@
-// يتأكد أن التطبيق لا يتصل بالإنترنت: لا شبكة في Swift ولا في صفحات الويب، وسياسة CSP تمنع الاتصال.
+// يتأكد أن التطبيق لا يتصل بالإنترنت إلا في موضع واحد: AIClient.swift يسأل Claude على api.anthropic.com فقط،
+// وعند طلب المستخدم وبمفتاحه. لا شبكة في بقية Swift ولا في صفحات الويب، وسياسة CSP تمنع الاتصال.
 // node scripts/check-offline.mjs
 import fs from 'fs';
 import path from 'path';
@@ -19,7 +20,14 @@ function scan(files, rules) {
     });
   }
 }
-scan(walk(path.join(root, 'ios'), ['.swift']), [
+const AI_FILE = path.join('ios', 'Mezania', 'AIClient.swift');
+const swift = walk(path.join(root, 'ios'), ['.swift']);
+const aiFile = swift.find(f => path.relative(root, f) === AI_FILE);
+if (aiFile) {
+  const urls = fs.readFileSync(aiFile, 'utf8').match(/https?:\/\/[^"\s)]+/g) || [];
+  urls.filter(u => u !== 'https://api.anthropic.com/v1/messages').forEach(u => errors.push(AI_FILE + '  unexpected address ' + u));
+}
+scan(swift.filter(f => f !== aiFile), [
   [/\bURLSession\b/, 'URLSession'], [/\bURLRequest\b/, 'URLRequest'], [/\bNWConnection\b|import\s+Network\b/, 'Network framework'],
   [/\bCFStream|\bStream\.getStreamsToHost/, 'sockets'], [/https?:\/\//, 'web address']
 ]);
@@ -32,4 +40,4 @@ const csp = (html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)
 if (!/connect-src 'none'/.test(csp)) errors.push("web/index.html  CSP lacks connect-src 'none'");
 if (!/default-src 'none'|default-src 'self'/.test(csp)) errors.push('web/index.html  CSP lacks a restrictive default-src');
 if (errors.length) { console.error('Network use found:\n' + errors.join('\n')); process.exit(1); }
-console.log('OK: no network use in Swift or web files, CSP blocks connections.');
+console.log('OK: only AIClient.swift talks to api.anthropic.com; no other network use, CSP blocks web connections.');

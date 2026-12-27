@@ -112,6 +112,23 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             Lang.set((args as? String) ?? ((args as? [Any])?.first as? String) ?? "ar")
             return (true, nil)
 
+        case "aiStatus":
+            return (AIClient.status(), nil)
+
+        case "aiSaveKey":
+            let key = (dict["key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key.hasPrefix("sk-ant-") else {
+                return (nil, Lang.t("المفتاح يبدأ عادة بـ sk-ant-", "The key usually starts with sk-ant-"))
+            }
+            return (AIKey.save(key), nil)
+
+        case "aiDeleteKey":
+            AIKey.delete()
+            return (true, nil)
+
+        case "aiAsk":
+            return await AIClient.ask(system: dict["system"] as? String ?? "", messages: dict["messages"] as? [Any] ?? [])
+
         case "openShortcuts":
             if let url = URL(string: "shortcuts://") { _ = await UIApplication.shared.open(url) }
             return (true, nil)
