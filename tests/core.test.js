@@ -520,3 +520,43 @@ test('سعر الرف: الرقم الأكبر خطا، ويفضل ثلاث خا
   assert.equal(C.shelfPrice([{ text: 'ر.ع 1.250', h: 60 }, { text: '12.50', h: 30 }]), 1.25);
   assert.equal(C.shelfPrice([{ text: 'no price', h: 50 }]), null);
 });
+
+test('كشف حساب: أسطر نصية بتاريخ ووصف ومبلغ ورصيد، والنوع من تغير الرصيد', () => {
+  const txt = [
+    'Bank Muscat  Account Statement   A/C 0366XXXXXXXX0011',
+    'Date        Description                      Debit     Credit    Balance',
+    '20/12/2026  Opening Balance                                      800.000',
+    '21/12/2026  POS PURCHASE LULU HYPERMARKET    12.500              787.500',
+    '22/12/2026  SALARY CREDIT MINISTRY                     1,200.000  1,987.500',
+    '23/12/2026  MOBILE PAYMENT TO IMAN',
+    '            HADI REF 88776655                5.400              1,982.100',
+    '24-DEC-2026 SHELL OMAN BARKA                 14.700             1,967.400',
+    'Closing Balance                                                  1,967.400'
+  ].join('\n');
+  const rows = C.parseStatement(txt);
+  assert.equal(rows.length, 4, JSON.stringify(rows));
+  assert.deepEqual(rows.map(r => [r.type, r.amount]), [['debit', 12.5], ['credit', 1200], ['debit', 5.4], ['debit', 14.7]]);
+  assert.ok(rows[0].desc.includes('LULU'));
+  assert.ok(rows[2].desc.includes('HADI') && !rows[2].desc.includes('88776655'));
+  assert.equal(new Date(rows[3].date).getDate(), 24);
+});
+
+test('مطابقة الكشف: المطابق والناقص والزائد، والاستيراد يضيف الناقص', () => {
+  const s = C.defaultState();
+  const d = (day) => new Date(2026, 11, day, 10).toISOString();
+  C.addTxn(s, { type: 'debit', amount: 12.5, merchant: 'Lulu', date: d(21) });
+  C.addTxn(s, { type: 'debit', amount: 5.4, merchant: 'IMAN…HADI', date: d(24) }); // بفارق يوم
+  C.addTxn(s, { type: 'debit', amount: 3, merchant: 'كافيه', date: d(22) });     // ليست في الكشف
+  const rows = [
+    { id: 'a', date: d(21), amount: 12.5, type: 'debit', desc: 'LULU' },
+    { id: 'b', date: d(22), amount: 1200, type: 'credit', desc: 'SALARY' },
+    { id: 'c', date: d(23), amount: 5.4, type: 'debit', desc: 'IMAN HADI' }
+  ];
+  const r = C.reconcile(s, rows);
+  assert.equal(r.matched.length, 2);
+  assert.deepEqual(r.missing.map(x => x.id), ['b']);
+  assert.deepEqual(r.extra.map(t => t.amount), [3]);
+  assert.equal(C.importStatementRows(s, r.missing), 1);
+  assert.equal(C.reconcile(s, rows).missing.length, 0);
+  assert.equal(s.txns.find(t => t.amount === 1200).category, 'salary');
+});

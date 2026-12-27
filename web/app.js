@@ -23,6 +23,12 @@
     notify: function (n) { toast('🔔 ' + n.title + ' — ' + n.body, 3500); return true; },
     requestNotifications: function () { return true; },
     scanLive: function () { return C.parseReceipt('LULU HYPERMARKET\nTAX INVOICE\n' + new Date().toLocaleDateString('en-GB') + '\nSub Total 9.000\nVAT 0.450\nTOTAL 9.450', { base: state.settings.currency }); },
+    pickStatement: function () {
+      var d = function (k) { var x = new Date(); x.setDate(x.getDate() - k); return x.toLocaleDateString('en-GB'); };
+      return { name: 'statement-demo.pdf', text: ['Date Description Debit Credit Balance',
+        d(6) + ' Opening Balance 500.000', d(5) + ' POS LULU HYPERMARKET 12.500 487.500', d(4) + ' SALARY CREDIT 800.000 1,287.500',
+        d(2) + ' SHELL OMAN BARKA 14.700 1,272.800', d(1) + ' ATM WITHDRAWAL 20.000 1,252.800'].join('\n') };
+    },
     scanItem: function () { return { barcode: '6281007000123', price: 0.65 }; },
     pickPhoto: function () { return C.parseReceipt('Cafe Nero\nGrand Total OMR 4.410', { base: state.settings.currency }); },
     pickPDF: function () { return C.parseReceipt('Omantel\nInvoice\nAmount Due 18.900', { base: state.settings.currency }); },
@@ -287,6 +293,7 @@
     h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', T('الكل')], ['debit', T('المصروف')], ['fixed', T('الثابتة')], ['credit', T('الدخل')]].map(function (o) {
       return '<button data-v="' + o[0] + '" class="' + (txFilter.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
     }).join('') + '</div>';
+    h += '<button class="card askcta" data-go="recon"><span>📄</span><span class="grow"><b>' + tl('مطابقة كشف الحساب', 'Check bank statement') + '</b><span class="small muted">' + tl('PDF من البنك: ما الناقص وما الزائد؟', 'Bank PDF: what is missing or extra?') + '</span></span>' + icon('chev') + '</button>';
     h += list.length ? groupedTxns(list) : T('<div class="empty">لا نتائج.</div>');
     return h + '</div>';
   }
@@ -670,6 +677,65 @@
     return h + '</div>';
   }
 
+  // ------------------------------------------------------------ مطابقة كشف الحساب
+  // النتيجة في الذاكرة فقط: لا يُحفظ الكشف، تُحفظ فقط الحركات التي تختار إضافتها
+  var recon = { name: '', rows: null, result: null, pick: {}, accountId: '' };
+  function reconRun() {
+    recon.result = C.reconcile(state, recon.rows, { accountId: recon.accountId });
+    recon.pick = {};
+    recon.result.missing.forEach(function (r) { recon.pick[r.id] = true; });
+  }
+  function shortDate(iso) { var d = new Date(iso); return d.getDate() + ' ' + C.months()[d.getMonth()]; }
+  function viewRecon() {
+    var back = '<button class="ib" data-go="txns" aria-label="' + tl('رجوع', 'Back') + '">' + icon('back') + '</button>';
+    var h = header({ title: tl('مطابقة كشف الحساب', 'Statement check'), short: true, left: back });
+    h += '<div class="body" style="margin-top:14px">';
+    var active = state.accounts.filter(function (a) { return !a.archived; });
+    var accSel = active.length ? field(tl('الحساب', 'Account'), '<select class="in" id="rc-acc"><option value="">' + tl('كل الحركات', 'All transactions') + '</option>' +
+      active.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === recon.accountId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select>') : '';
+    if (!recon.rows) {
+      h += '<div class="card"><b>' + tl('راجع حركاتك مع كشف البنك', 'Check your transactions against the bank statement') + '</b>' +
+        '<p class="small muted">' + tl('حمّل كشف الحساب من تطبيق البنك بصيغة PDF (أو CSV)، ثم اختره هنا. يقرأ التطبيق الحركات على جهازك، ويبيّن ما ينقص من التطبيق وما سُجّل فيه وليس في الكشف.',
+          'Download your statement from the bank app as PDF (or CSV), then pick it here. The app reads it on your device and shows what is missing from the app and what is in the app but not on the statement.') + '</p>' +
+        accSel + '<button class="btn" id="rc-pick">📄 ' + tl('اختيار ملف الكشف', 'Choose statement file') + '</button></div>';
+      return h + '</div>';
+    }
+    var r = recon.result;
+    if (!recon.rows.length) {
+      h += '<div class="empty">' + tl('لم أجد حركات في هذا الملف. إن كان صورة ممسوحة غير واضحة، جرّب كشفا من تطبيق البنك مباشرة.', 'No transactions found in this file. If it is a blurry scan, try a statement downloaded from the bank app.') +
+        '<br><button id="rc-reset">' + tl('اختيار ملف آخر', 'Choose another file') + '</button></div>';
+      return h + '</div>';
+    }
+    h += '<div class="card"><div class="small muted">' + esc(recon.name) + ' · ' + shortDate(r.from) + ' – ' + shortDate(new Date(new Date(r.to) - 864e5).toISOString()) + ' · ' + recon.rows.length + tl(' حركة', ' rows') + '</div>' +
+      '<div class="rcstats"><div><b>' + r.matched.length + '</b><span>' + tl('مطابقة ✓', 'Matched ✓') + '</span></div>' +
+      '<div class="warn"><b>' + r.missing.length + '</b><span>' + tl('ناقصة من التطبيق', 'Missing in app') + '</span></div>' +
+      '<div class="bad"><b>' + r.extra.length + '</b><span>' + tl('ليست في الكشف', 'Not on statement') + '</span></div></div>' + accSel + '</div>';
+    if (r.missing.length) {
+      var n = Object.keys(recon.pick).filter(function (k) { return recon.pick[k]; }).length;
+      h += '<div class="sec"><h2>' + tl('ناقصة من التطبيق', 'Missing in the app') + '</h2><button class="more" id="rc-all">' + tl('تحديد الكل', 'Select all') + '</button></div><div class="card list">' +
+        r.missing.map(function (x) {
+          return '<label class="lrow rcrow"><input type="checkbox" class="rc-pick" data-id="' + x.id + '"' + (recon.pick[x.id] ? ' checked' : '') + '>' +
+            '<span class="grow"><b>' + esc(x.desc || tl('حركة', 'Transaction')) + '</b><span class="small muted">' + shortDate(x.date) + ' · ' + (x.type === 'credit' ? tl('إيداع', 'Credit') : tl('خصم', 'Debit')) + '</span></span>' +
+            '<b class="' + (x.type === 'credit' ? 'pos' : '') + '">' + (x.type === 'credit' ? '+' : '−') + money(x.amount) + '</b></label>';
+        }).join('') + '</div>' +
+        '<button class="btn" id="rc-import"' + (n ? '' : ' disabled') + '>' + tl('إضافة المحدد (', 'Add selected (') + n + ')</button>';
+    } else h += '<div class="tip">' + icon('check') + '<div>' + tl('كل حركات الكشف موجودة في التطبيق.', 'Every statement transaction is in the app.') + '</div></div>';
+    if (r.extra.length) {
+      h += '<div class="sec"><h2>' + tl('في التطبيق وليست في الكشف', 'In the app, not on the statement') + '</h2></div>' +
+        '<p class="small muted" style="margin:-4px 4px 8px">' + tl('قد تكون نقدا، أو من حساب آخر، أو مكررة. اضغط الحركة لتعديلها أو حذفها.', 'May be cash, another account, or a duplicate. Tap one to edit or delete it.') + '</p>' +
+        '<div class="card list">' + r.extra.map(txItem).join('') + '</div>';
+    }
+    h += '<button class="btn ghost" id="rc-reset">' + tl('كشف آخر', 'Another statement') + '</button>';
+    return h + '</div>';
+  }
+  function reconPick() {
+    call('pickStatement').then(function (f) {
+      if (!f) return;
+      recon.name = f.name || ''; recon.rows = C.parseStatement(f.text || '');
+      reconRun(); render();
+    }, function (e) { toast(String(e && e.message || e)); });
+  }
+
   // ------------------------------------------------------------ الطلبات وعربة التسوق
   var listTab = 'shop';
   function listsCard() {
@@ -1049,6 +1115,8 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.n) { state.settings.notify[t.dataset.n] = t.checked; save(); }
+    if (t.classList.contains('rc-pick')) { recon.pick[t.dataset.id] = t.checked; render(); return; }
+    if (t.id === 'rc-acc') { recon.accountId = t.value; if (recon.rows) { reconRun(); render(); } return; }
     if (t.classList.contains('ct-qty')) { C.cartUpdate(state, t.dataset.id, { qty: t.value }); save().then(render); return; }
     if (t.id === 's-lang' || t.id === 'o-lang') {
       state.settings.lang = t.value === 'en' ? 'en' : 'ar';
@@ -1211,6 +1279,14 @@
     },
     'g-del': function (el) { C.deleteGoal(state, el.dataset.id); closeSheet(); save().then(render); },
     's-shortcuts': function () { call('openShortcuts'); },
+    'rc-pick': function () { var a = $('#rc-acc'); recon.accountId = a ? a.value : ''; reconPick(); },
+    'rc-reset': function () { recon.rows = null; recon.result = null; render(); },
+    'rc-all': function () { recon.result.missing.forEach(function (r) { recon.pick[r.id] = true; }); render(); },
+    'rc-import': function () {
+      var rows = recon.result.missing.filter(function (r) { return recon.pick[r.id]; });
+      var n = C.importStatementRows(state, rows, { accountId: recon.accountId || undefined });
+      save(tl('أضيفت ', 'Added ') + n + tl(' حركة من الكشف', ' from the statement')).then(function () { reconRun(); render(); });
+    },
     'sh-clear': function () { C.clearDoneShop(state); save().then(render); },
     'ct-scan': function () { scanItem(); },
     'ct-manual': function () { openCartItem({ qty: 1 }, true); },
@@ -1279,7 +1355,7 @@
 
   function render() {
     applyLang();
-    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk, lists: viewLists }[tab]();
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk, lists: viewLists, recon: viewRecon }[tab]();
     $('#view').innerHTML = v;
     $('#tabbar').innerHTML = tabbar();
   }

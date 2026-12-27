@@ -19,6 +19,36 @@ enum OCR {
         return await text(from: cg)
     }
 
+    /// كشف حساب: نص كل الصفحات (حتى 40 صفحة). يُعتمد نص PDF إن كانت أسطره فيها تاريخ ومبلغ معا،
+    /// وإلا تُقرأ الصفحات بصريا فتخرج كل حركة في سطر واحد.
+    static func statementText(fromPDF url: URL) async -> String {
+        guard let doc = PDFDocument(url: url) else { return "" }
+        let count = min(doc.pageCount, 40)
+        var plain: [String] = []
+        for i in 0..<count { plain.append(doc.page(at: i)?.string ?? "") }
+        let joined = plain.joined(separator: "\n")
+        if rowLikeLines(joined) >= 3 { return joined }
+        var out: [String] = []
+        for i in 0..<count {
+            guard let page = doc.page(at: i) else { continue }
+            let bounds = page.bounds(for: .mediaBox)
+            let image = page.thumbnail(of: CGSize(width: bounds.width * 2.5, height: bounds.height * 2.5), for: .mediaBox)
+            if let cg = image.cgImage { out.append(await text(from: cg)) }
+        }
+        let ocr = out.joined(separator: "\n")
+        return rowLikeLines(ocr) >= rowLikeLines(joined) ? ocr : joined
+    }
+
+    /// عدد الأسطر التي فيها تاريخ ومبلغ بخانات عشرية
+    static func rowLikeLines(_ text: String) -> Int {
+        let date = try? NSRegularExpression(pattern: "\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}[ -][A-Za-z]{3}[ -]\\d{2,4}")
+        let money = try? NSRegularExpression(pattern: "\\d[.,]\\d{2,3}\\b")
+        return text.split(separator: "\n").reduce(0) { n, line in
+            let s = String(line), r = NSRange(s.startIndex..., in: s)
+            return n + ((date?.firstMatch(in: s, range: r) != nil && money?.firstMatch(in: s, range: r) != nil) ? 1 : 0)
+        }
+    }
+
     static func recognize(_ image: CGImage) -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

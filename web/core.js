@@ -1614,6 +1614,124 @@
       message: message, notifications: r.notifications || [], plan: plan(state, now) });
   }
 
+  // ---------------------------------------------------------------- كشف الحساب البنكي
+  // يقرأ أسطر الكشف (نص PDF أو CSV) ويطابقها مع حركات التطبيق: مطابقة، ناقصة من التطبيق، أو زائدة فيه.
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+    'يناير': 1, 'فبراير': 2, 'مارس': 3, 'أبريل': 4, 'ابريل': 4, 'مايو': 5, 'يونيو': 6, 'يوليو': 7, 'أغسطس': 8, 'اغسطس': 8, 'سبتمبر': 9, 'أكتوبر': 10, 'اكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
+  var DATE_RES = [
+    { re: /\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/, f: function (m) { return [+m[1], +m[2], +m[3]]; } },
+    { re: /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/, f: function (m) { return [+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]]; } },
+    { re: /\b(\d{1,2})[\s\-\/]?([A-Za-z]{3,4}|[\u0621-\u064A]{4,7})[\s\-\/,]*(\d{4}|\d{2})\b/, f: function (m) {
+      var mo = MON[m[2].toLowerCase()]; return mo ? [+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]] : null; } }
+  ];
+  function findStmtDate(line) {
+    var best = null;
+    DATE_RES.forEach(function (d) {
+      var m = line.match(d.re); if (!m) return;
+      var ymd = d.f(m); if (!ymd) return;
+      if (ymd[1] > 12 && ymd[2] <= 12) ymd = [ymd[0], ymd[2], ymd[1]]; // 2026-25-12 → يوم وشهر مقلوبان
+      if (ymd[1] < 1 || ymd[1] > 12 || ymd[2] < 1 || ymd[2] > 31 || ymd[0] < 2000 || ymd[0] > 2100) return;
+      if (!best || m.index < best.index) best = { index: m.index, text: m[0], date: new Date(ymd[0], ymd[1] - 1, ymd[2], 12) };
+    });
+    return best;
+  }
+  var STMT_SKIP = /opening balance|closing balance|balance (?:b\/?f|c\/?f|brought|carried)|brought forward|carried forward|total|statement (?:date|period)|page \d|الرصيد الافتتاحي|الرصيد الختامي|رصيد افتتاحي|رصيد ختامي|الإجمالي|المجموع|رصيد منقول/i;
+  var STMT_CREDIT = /\bcr\b|credit|deposit|salary|refund|reversal|received|transfer from|incoming|inward|إيداع|ايداع|راتب|دائن|وارد|استرداد|مسترد/i;
+  var STMT_DEBIT = /\bdr\b|debit|purchase|pos\b|withdraw|atm|payment|paid|charge|fee|transfer to|outward|خصم|مدين|سحب|شراء|دفع|رسوم|صادر/i;
+
+  function parseStatement(raw, opts) {
+    opts = opts || {};
+    var lines = normalize(raw).split(/\r?\n/).map(function (l) { return l.replace(/\s*[,;\t]\s*/g, function (s) { return /\t|;/.test(s) ? ' | ' : s; }).trim(); }).filter(Boolean);
+    var recs = [];
+    lines.forEach(function (l) {
+      var d = findStmtDate(l);
+      if (d && d.index < 25) recs.push({ date: d.date, text: l, extra: 0 });
+      else if (recs.length) {
+        // سطر تابع للحركة السابقة (وصف طويل، أو خانات المبلغ والرصيد في أسطر مستقلة كما يخرجها PDF أحيانا)
+        var last = recs[recs.length - 1], hasNums = amountsIn(l).length > 0;
+        if (last.extra < 4 && !STMT_SKIP.test(l) && !(hasNums && amountsIn(last.text).length >= 2)) { last.text += ' ' + l; last.extra++; }
+        else last.extra = 9;
+      }
+    });
+    var rows = [];
+    recs.forEach(function (r) {
+      if (STMT_SKIP.test(r.text)) return;
+      var body = r.text, d;
+      while ((d = findStmtDate(body))) body = body.slice(0, d.index) + ' ' + body.slice(d.index + d.text.length);
+      var nums = amountsIn(body);
+      if (!nums.length) return;
+      var nz = nums.filter(function (n) { return Math.abs(n.v) > 0.0005; });
+      if (!nz.length) return;
+      var amount, balance = null;
+      if (nz.length >= 2) { balance = nz[nz.length - 1].v; amount = nz[nz.length - 2]; } else amount = nz[0];
+      var desc = body;
+      nums.forEach(function (n) { desc = desc.replace(n.raw, ' '); });
+      desc = desc.replace(/[|,"]/g, ' ').replace(/\b(?:cr|dr)\b/ig, ' ').replace(/[*#xX]{3,}\d*/g, ' ').replace(/\b\d{6,}\b/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-:.]+|[\s\-:.]+$/g, '').slice(0, 60);
+      var type = amount.v < 0 || /\bdr\b|-\s*$/i.test(amount.raw) ? 'debit' : /\bcr\b/i.test(amount.raw) ? 'credit' : null;
+      rows.push({ date: r.date.toISOString(), desc: desc, amount: round(Math.abs(amount.v), 3), balance: balance, type: type, text: r.text.slice(0, 160) });
+    });
+    // النوع من تغيّر الرصيد بين الأسطر المتتالية (تصاعديا أو تنازليا)، وإلا من الكلمات
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.type) continue;
+      var prev = rows[i - 1], next = rows[i + 1];
+      if (r.balance != null && prev && prev.balance != null) {
+        if (Math.abs(prev.balance + r.amount - r.balance) < 0.006) { r.type = 'credit'; continue; }
+        if (Math.abs(prev.balance - r.amount - r.balance) < 0.006) { r.type = 'debit'; continue; }
+      }
+      if (r.balance != null && next && next.balance != null) {
+        if (Math.abs(next.balance + r.amount - r.balance) < 0.006) { r.type = 'credit'; continue; }
+        if (Math.abs(next.balance - r.amount - r.balance) < 0.006) { r.type = 'debit'; continue; }
+      }
+      var c = r.desc.search(STMT_CREDIT), dd = r.desc.search(STMT_DEBIT);
+      r.type = c !== -1 && (dd === -1 || c < dd) ? 'credit' : 'debit';
+    }
+    return rows.map(function (r, k) { r.id = 'r' + k; delete r.text; return r; });
+  }
+  function amountsIn(s) {
+    var out = [], re = /(-?\s?\d{1,3}(?:,\d{3})+\.\d{2,3}|-?\s?\d+\.\d{2,3})(\s?(?:cr|dr|-)\b)?/ig, m;
+    while ((m = re.exec(s))) out.push({ raw: m[0], v: toNumber(m[1].replace(/\s/g, '')) * (/dr|-/i.test(m[2] || '') ? -1 : 1) });
+    return out;
+  }
+
+  function reconcile(state, rows, opts) {
+    opts = opts || {};
+    var base = state.settings.currency, acc = opts.accountId || '';
+    if (!rows.length) return { matched: [], missing: [], extra: [], from: null, to: null };
+    var times = rows.map(function (r) { return +new Date(r.date); });
+    var from = startOfDay(new Date(Math.min.apply(null, times))), to = addDays(startOfDay(new Date(Math.max.apply(null, times))), 1);
+    var pool = state.txns.filter(function (t) {
+      var d = new Date(t.date);
+      return d >= addDays(from, -3) && d < addDays(to, 3) && t.source !== 'transfer' && (!acc || !t.accountId || t.accountId === acc) &&
+        !(state.accounts.length && acc && (accountById(state, t.accountId) || {}).type === 'cash');
+    });
+    var used = {}, matched = [], missing = [];
+    rows.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (r) {
+      var best = null, bd = Infinity;
+      pool.forEach(function (t) {
+        if (used[t.id] || t.type !== r.type || Math.abs(amt(t, base) - r.amount) > 0.005) return;
+        var diff = Math.abs(new Date(t.date) - new Date(r.date));
+        if (diff <= 4 * DAY && diff < bd) { best = t; bd = diff; }
+      });
+      if (best) { used[best.id] = true; matched.push({ row: r, txn: best }); } else missing.push(r);
+    });
+    var extra = pool.filter(function (t) { var d = new Date(t.date); return !used[t.id] && d >= from && d < to; });
+    return { matched: matched, missing: missing, extra: extra, from: from.toISOString(), to: to.toISOString() };
+  }
+
+  function importStatementRows(state, rows, opts) {
+    useLang(state);
+    opts = opts || {};
+    var n = 0;
+    rows.forEach(function (r) {
+      var t = makeTxn(state, { type: r.type, amount: r.amount, merchant: r.desc, date: r.date, source: 'statement', accountId: opts.accountId, raw: r.desc });
+      if (!(t.amount > 0)) return;
+      state.txns.push(t); n++;
+    });
+    sortTxns(state);
+    return n;
+  }
+
   // ---------------------------------------------------------------- الطلبات وعربة التسوق
   // الطلبات: أغراض تنوي شراءها مع علامة «تم». العربة: ما في السلة الآن بالباركود والسعر والكمية،
   // لتدقق الإجمالي قبل المحاسبة. الأسعار تُحفظ لكل باركود ليُعرف المنتج إذا مسحته مرة أخرى.
@@ -1776,6 +1894,7 @@
     processSms: processSms, planJSON: planJSON, receiptJSON: receiptJSON, describeResult: describeResult,
     quickAdd: quickAdd, quickAddJSON: quickAddJSON, aiContext: aiContext, aiInstructions: aiInstructions,
     addShopItem: addShopItem, updateShopItem: updateShopItem, toggleShopItem: toggleShopItem, deleteShopItem: deleteShopItem, clearDoneShop: clearDoneShop,
-    product: product, cartAdd: cartAdd, cartUpdate: cartUpdate, cartRemove: cartRemove, cartClear: cartClear, cartTotals: cartTotals, cartCheckout: cartCheckout, shelfPrice: shelfPrice
+    product: product, cartAdd: cartAdd, cartUpdate: cartUpdate, cartRemove: cartRemove, cartClear: cartClear, cartTotals: cartTotals, cartCheckout: cartCheckout, shelfPrice: shelfPrice,
+    parseStatement: parseStatement, reconcile: reconcile, importStatementRows: importStatementRows
   };
 });

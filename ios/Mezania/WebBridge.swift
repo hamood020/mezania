@@ -85,6 +85,13 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             let text = await OCR.text(fromPDF: url)
             return (Engine.shared.parseReceipt(text, base: base), nil)
 
+        case "pickStatement":
+            guard let presenter, let url = await Pickers.pickDocument(from: presenter, types: [.pdf, .commaSeparatedText, .plainText]) else { return (NSNull(), nil) }
+            let text: String
+            if url.pathExtension.lowercased() == "pdf" { text = await OCR.statementText(fromPDF: url) }
+            else { text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) ?? "" }
+            return (["name": url.lastPathComponent, "text": text], nil)
+
         case "exportBackup":
             guard let presenter, let json = dict["json"] as? String else { return (false, nil) }
             let name = dict["name"] as? String ?? "mezania-backup.json"
