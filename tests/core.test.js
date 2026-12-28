@@ -560,3 +560,44 @@ test('مطابقة الكشف: المطابق والناقص والزائد، و
   assert.equal(C.reconcile(s, rows).missing.length, 0);
   assert.equal(s.txns.find(t => t.amount === 1200).category, 'salary');
 });
+
+test('مطابقة تقريبية: اختلاف بسيط في الاسم أو الوقت أو المبلغ لا يُحسب حركة ناقصة', () => {
+  const s = C.defaultState();
+  const d = (day, h) => new Date(2026, 11, day, h || 10).toISOString();
+  C.addTxn(s, { type: 'debit', amount: 14.7, merchant: 'SHELL OMAN - BARKA HIGH', date: d(25, 16) });
+  C.addTxn(s, { type: 'debit', amount: 5.4, merchant: 'IMAN…HADI', date: d(23, 14) });
+  C.addTxn(s, { type: 'debit', amount: 9.45, merchant: 'Lulu Hypermarket', date: d(20) });
+  C.addTxn(s, { type: 'debit', amount: 30, merchant: 'Amazon', date: d(18) });   // بالدولار في الكشف: فرق صرف بسيط
+  C.addTxn(s, { type: 'debit', amount: 2, merchant: 'Cafe', date: d(21) });
+  C.addTxn(s, { type: 'debit', amount: 2, merchant: 'Cafe', date: d(21, 11) });  // مكررة في التطبيق
+  const rows = [
+    { id: 'a', date: d(26), amount: 14.7, type: 'debit', desc: 'POS SHELL OMAN BARKA HIGH BARKA' },     // اليوم التالي واسم أطول
+    { id: 'b', date: d(23), amount: 5.4, type: 'credit', desc: 'MOBILE PAYMENT TO IMAN HADI' },          // نوع مقروء خطأ
+    { id: 'c', date: d(25), amount: 9.45, type: 'debit', desc: 'LULU HYPER MKT' },                       // بعد 5 أيام
+    { id: 'd', date: d(19), amount: 30.12, type: 'debit', desc: 'AMAZON.COM' },
+    { id: 'e', date: d(21), amount: 2, type: 'debit', desc: 'CAFE' },
+    { id: 'f', date: d(22), amount: 7.25, type: 'debit', desc: 'NEW SHOP' }
+  ];
+  const r = C.reconcile(s, rows);
+  const ids = (list) => list.map(x => (x.row || x).id).sort();
+  assert.deepEqual(ids(r.missing), ['f']);
+  assert.ok(ids(r.matched).includes('a') && ids(r.matched).includes('b') && ids(r.matched).includes('e'), JSON.stringify(r.matched.map(m => [m.row.id, m.score])));
+  assert.deepEqual(ids(r.matched.concat(r.similar)).sort(), ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(r.extra.length, 1); assert.ok(r.extra[0].dupOf);
+  // الاستيراد لا يضيف ما يطابق بشبه تأكيد حتى لو طُلب
+  assert.equal(C.importStatementRows(s, [rows[0], rows[5]]), 1);
+  assert.ok(C.nameSimilarity('POS SHELL OMAN BARKA', 'SHELL OMAN - BARKA HIGH') > 0.8);
+  assert.equal(C.nameSimilarity('شل عمان', 'SHELL OMAN'), null);
+});
+
+test('تغيير حساب الحركة بعد إضافتها ينقل المبلغ بين رصيدي الحسابين', () => {
+  const s = C.defaultState();
+  const a = C.addAccount(s, { name: 'مسقط', opening: 100 });
+  const b = C.addAccount(s, { name: 'نقد', type: 'cash', opening: 50 });
+  const ida = a.id || a, idb = b.id || b;
+  const r = C.addTxn(s, { type: 'debit', amount: 10, merchant: 'Shell', accountId: ida });
+  const bal = () => Object.fromEntries(C.accountBalances(s).map(x => [x.id, x.balance]));
+  assert.deepEqual([bal()[ida], bal()[idb]], [90, 50]);
+  C.updateTxn(s, r.txn.id, { accountId: idb });
+  assert.deepEqual([bal()[ida], bal()[idb]], [100, 40]);
+});

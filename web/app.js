@@ -204,8 +204,14 @@
     var sub = t.fixed && t.fixedId ? fixedName(t.fixedId) : c.name + (t.sub && C.subName(t.category, t.sub) ? ' · ' + C.subName(t.category, t.sub) : '');
     var foreign = t.currency !== base && !hidden() ? '<span class="s">' + esc(C.formatMoney(t.amount, t.currency)) + '</span>' : '';
     return '<div class="item" data-tx="' + esc(t.id) + '"><div class="ic">' + c.icon + '</div><div class="grow">' +
-      '<div class="t">' + esc(title) + badge + '</div><div class="m">' + esc(sub) + ' · ' + src + ' · ' + timeOf(t.date) + '</div></div>' +
+      '<div class="t">' + esc(title) + badge + '</div><div class="m">' + esc(sub) + ' · ' + src + accTag(t) + ' · ' + timeOf(t.date) + '</div></div>' +
       '<div class="a ' + t.type + '">' + (t.type === 'credit' ? '+' : '') + money(C.amt(t, base)) + foreign + '</div></div>';
+  }
+  // اسم الحساب في سطر الحركة حين يوجد أكثر من حساب، ليُعرف من أين سُحب المبلغ
+  function accTag(t) {
+    if (state.accounts.filter(function (a) { return !a.archived; }).length < 2) return '';
+    var a = state.accounts.find(function (x) { return x.id === t.accountId; });
+    return ' · ' + (a ? esc(a.name) : tl('بلا حساب', 'No account'));
   }
   function fixedName(id) { var f = state.settings.fixed.find(function (x) { return x.id === id; }); return f ? f.name : ''; }
 
@@ -707,7 +713,7 @@
       return h + '</div>';
     }
     h += '<div class="card"><div class="small muted">' + esc(recon.name) + ' · ' + shortDate(r.from) + ' – ' + shortDate(new Date(new Date(r.to) - 864e5).toISOString()) + ' · ' + recon.rows.length + tl(' حركة', ' rows') + '</div>' +
-      '<div class="rcstats"><div><b>' + r.matched.length + '</b><span>' + tl('مطابقة ✓', 'Matched ✓') + '</span></div>' +
+      '<div class="rcstats"><div><b>' + (r.matched.length + r.similar.length) + '</b><span>' + tl('مطابقة ✓', 'Matched ✓') + '</span></div>' +
       '<div class="warn"><b>' + r.missing.length + '</b><span>' + tl('ناقصة من التطبيق', 'Missing in app') + '</span></div>' +
       '<div class="bad"><b>' + r.extra.length + '</b><span>' + tl('ليست في الكشف', 'Not on statement') + '</span></div></div>' + accSel + '</div>';
     if (r.missing.length) {
@@ -720,10 +726,22 @@
         }).join('') + '</div>' +
         '<button class="btn" id="rc-import"' + (n ? '' : ' disabled') + '>' + tl('إضافة المحدد (', 'Add selected (') + n + ')</button>';
     } else h += '<div class="tip">' + icon('check') + '<div>' + tl('كل حركات الكشف موجودة في التطبيق.', 'Every statement transaction is in the app.') + '</div></div>';
+    if (r.similar.length) {
+      h += '<div class="sec"><h2>' + tl('متشابهة: اعتبرتها نفس الحركة', 'Similar: treated as the same') + '</h2></div>' +
+        '<p class="small muted" style="margin:-4px 4px 8px">' + tl('المبلغ والوقت متقاربان والاسم مختلف قليلا، فلم تُضف. إن كانت حركة مختلفة فعلا، حدّدها لتضاف.', 'Close amount and time, slightly different name, so not added. Tick one if it really is a different transaction.') + '</p><div class="card list">' +
+        r.similar.map(function (m) {
+          var x = m.row;
+          return '<label class="lrow rcrow"><input type="checkbox" class="rc-pick" data-id="' + x.id + '"' + (recon.pick[x.id] ? ' checked' : '') + '>' +
+            '<span class="grow"><b>' + esc(x.desc || tl('حركة', 'Transaction')) + '</b><span class="small muted">' + shortDate(x.date) + ' · ' + tl('في التطبيق: ', 'In app: ') + esc(m.txn.merchant || catOf(m.txn.category).name) + ' · ' + shortDate(m.txn.date) + '</span></span>' +
+            '<b>' + money(x.amount) + '</b></label>';
+        }).join('') + '</div>';
+      var ns = r.similar.filter(function (m) { return recon.pick[m.row.id]; }).length;
+      if (ns) h += '<button class="btn ghost" id="rc-import-sim">' + tl('إضافة المتشابهة المحددة (', 'Add selected similar (') + ns + ')</button>';
+    }
     if (r.extra.length) {
       h += '<div class="sec"><h2>' + tl('في التطبيق وليست في الكشف', 'In the app, not on the statement') + '</h2></div>' +
         '<p class="small muted" style="margin:-4px 4px 8px">' + tl('قد تكون نقدا، أو من حساب آخر، أو مكررة. اضغط الحركة لتعديلها أو حذفها.', 'May be cash, another account, or a duplicate. Tap one to edit or delete it.') + '</p>' +
-        '<div class="card list">' + r.extra.map(txItem).join('') + '</div>';
+        '<div class="card list">' + r.extra.map(function (t) { var h2 = txItem(t); return t.dupOf ? '<div class="rcdup">' + tl('⚠️ غالبا مكررة', '⚠️ Likely duplicate') + '</div>' + h2 : h2; }).join('') + '</div>';
     }
     h += '<button class="btn ghost" id="rc-reset">' + tl('كشف آخر', 'Another statement') + '</button>';
     return h + '</div>';
@@ -1282,6 +1300,11 @@
     'rc-pick': function () { var a = $('#rc-acc'); recon.accountId = a ? a.value : ''; reconPick(); },
     'rc-reset': function () { recon.rows = null; recon.result = null; render(); },
     'rc-all': function () { recon.result.missing.forEach(function (r) { recon.pick[r.id] = true; }); render(); },
+    'rc-import-sim': function () {
+      var rows = recon.result.similar.map(function (m) { return m.row; }).filter(function (r) { return recon.pick[r.id]; });
+      var n = C.importStatementRows(state, rows, { accountId: recon.accountId || undefined, force: true });
+      save(tl('أضيفت ', 'Added ') + n + tl(' حركة من الكشف', ' from the statement')).then(function () { reconRun(); render(); });
+    },
     'rc-import': function () {
       var rows = recon.result.missing.filter(function (r) { return recon.pick[r.id]; });
       var n = C.importStatementRows(state, rows, { accountId: recon.accountId || undefined });

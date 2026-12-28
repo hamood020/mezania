@@ -1694,36 +1694,79 @@
     return out;
   }
 
+  // تشابه الأسماء: كلمات مشتركة وحروف متجاورة، بعد حذف كلمات البنك العامة والأرقام
+  var NAME_NOISE = /\b(?:pos|purchase|payment|payments|mobile|transfer|trf|tfr|to|from|ref|txn|card|debit|credit|omr|ro|online|services?|via|using|at|in|the|llc|spc|co|ltd|branch)\b|شراء|تحويل|الى|إلى|من|دفع|عملية|بطاقة|ر\.?ع/gi;
+  function nameKey(s) {
+    return normalize(String(s || '')).toLowerCase().replace(/[…]/g, ' ').replace(NAME_NOISE, ' ')
+      .replace(/[^a-z\u0621-\u064A]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function nameSimilarity(a, b) {
+    a = nameKey(a); b = nameKey(b);
+    if (!a || !b) return null;
+    var la = /[a-z]/.test(a), lb = /[a-z]/.test(b), ara = /[\u0621-\u064A]/.test(a), arb = /[\u0621-\u064A]/.test(b);
+    if ((la && !ara && arb && !lb) || (ara && !la && lb && !arb)) return null; // عربي مقابل إنجليزي: لا حكم
+    if (a === b || a.indexOf(b) !== -1 || b.indexOf(a) !== -1) return 1;
+    var ta = a.split(' '), tb = b.split(' ');
+    var common = ta.filter(function (w) { return w.length > 2 && tb.some(function (v) { return v === w || (v.length > 3 && w.length > 3 && (v.indexOf(w) === 0 || w.indexOf(v) === 0)); }); }).length;
+    var tok = common / Math.min(ta.length, tb.length);
+    function grams(s) { var g = {}; s = s.replace(/ /g, ''); for (var i = 0; i < s.length - 1; i++) g[s.substr(i, 2)] = (g[s.substr(i, 2)] || 0) + 1; return g; }
+    var ga = grams(a), gb = grams(b), inter = 0, na = 0, nb = 0;
+    Object.keys(ga).forEach(function (k) { na += ga[k]; if (gb[k]) inter += Math.min(ga[k], gb[k]); });
+    Object.keys(gb).forEach(function (k) { nb += gb[k]; });
+    var dice = na + nb ? 2 * inter / (na + nb) : 0;
+    return Math.max(tok, dice);
+  }
+  // درجة تشابه حركة الكشف مع حركة التطبيق: المبلغ أولا ثم الوقت ثم الاسم ثم النوع
+  function matchScore(row, t, base) {
+    var a = amt(t, base), diff = Math.abs(a - row.amount);
+    var amountS = diff < 0.0055 ? 1 : (diff <= 0.1 || diff / Math.max(a, row.amount) <= 0.02) ? 0.6 : 0;
+    if (!amountS) return 0;
+    var days = Math.abs(new Date(t.date) - new Date(row.date)) / DAY;
+    var dateS = days <= 1.5 ? 1 : days <= 3.5 ? 0.8 : days <= 7.5 ? 0.5 : 0;
+    if (!dateS) return 0;
+    var sim = nameSimilarity(row.desc, (t.merchant || '') + ' ' + (t.note || ''));
+    var typeS = t.type === row.type ? 1 : 0.4; // قد يخطئ الكشف في تمييز الخصم من الإيداع
+    return amountS * 0.45 + dateS * 0.25 + typeS * 0.1 + (sim == null ? 0.5 : sim) * 0.2;
+  }
+  var MATCH_SURE = 0.72, MATCH_MAYBE = 0.5;
+
   function reconcile(state, rows, opts) {
     opts = opts || {};
     var base = state.settings.currency, acc = opts.accountId || '';
-    if (!rows.length) return { matched: [], missing: [], extra: [], from: null, to: null };
+    if (!rows.length) return { matched: [], similar: [], missing: [], extra: [], from: null, to: null };
     var times = rows.map(function (r) { return +new Date(r.date); });
     var from = startOfDay(new Date(Math.min.apply(null, times))), to = addDays(startOfDay(new Date(Math.max.apply(null, times))), 1);
     var pool = state.txns.filter(function (t) {
       var d = new Date(t.date);
-      return d >= addDays(from, -3) && d < addDays(to, 3) && t.source !== 'transfer' && (!acc || !t.accountId || t.accountId === acc) &&
-        !(state.accounts.length && acc && (accountById(state, t.accountId) || {}).type === 'cash');
+      return d >= addDays(from, -8) && d < addDays(to, 8) && t.source !== 'transfer' && (!acc || !t.accountId || t.accountId === acc) &&
+        !(acc && (accountById(state, t.accountId) || {}).type === 'cash');
     });
-    var used = {}, matched = [], missing = [];
-    rows.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (r) {
-      var best = null, bd = Infinity;
-      pool.forEach(function (t) {
-        if (used[t.id] || t.type !== r.type || Math.abs(amt(t, base) - r.amount) > 0.005) return;
-        var diff = Math.abs(new Date(t.date) - new Date(r.date));
-        if (diff <= 4 * DAY && diff < bd) { best = t; bd = diff; }
-      });
-      if (best) { used[best.id] = true; matched.push({ row: r, txn: best }); } else missing.push(r);
+    // كل الأزواج المحتملة، ثم الأعلى درجة أولا: كل حركة تطابق سطرا واحدا فقط
+    var pairs = [];
+    rows.forEach(function (r) { pool.forEach(function (t) { var s = matchScore(r, t, base); if (s >= MATCH_MAYBE) pairs.push({ r: r, t: t, s: s }); }); });
+    pairs.sort(function (x, y) { return y.s - x.s || Math.abs(new Date(x.t.date) - new Date(x.r.date)) - Math.abs(new Date(y.t.date) - new Date(y.r.date)); });
+    var usedT = {}, usedR = {}, matched = [], similar = [];
+    pairs.forEach(function (p) {
+      if (usedT[p.t.id] || usedR[p.r.id]) return;
+      usedT[p.t.id] = usedR[p.r.id] = true;
+      (p.s >= MATCH_SURE ? matched : similar).push({ row: p.r, txn: p.t, score: round(p.s, 2) });
     });
-    var extra = pool.filter(function (t) { var d = new Date(t.date); return !used[t.id] && d >= from && d < to; });
-    return { matched: matched, missing: missing, extra: extra, from: from.toISOString(), to: to.toISOString() };
+    var missing = rows.filter(function (r) { return !usedR[r.id]; });
+    var extra = pool.filter(function (t) { var d = new Date(t.date); return !usedT[t.id] && d >= from && d < to; }).map(function (t) {
+      // حركة زائدة تشبه حركة أخرى مطابقة: غالبا مكررة
+      var twin = matched.concat(similar).find(function (m) { return m.txn.type === t.type && Math.abs(amt(m.txn, base) - amt(t, base)) < 0.0055 && Math.abs(new Date(m.txn.date) - new Date(t.date)) <= 3 * DAY; });
+      return twin ? Object.assign({}, t, { dupOf: twin.txn.id }) : t;
+    });
+    return { matched: matched, similar: similar, missing: missing, extra: extra, from: from.toISOString(), to: to.toISOString() };
   }
 
   function importStatementRows(state, rows, opts) {
     useLang(state);
     opts = opts || {};
-    var n = 0;
+    var n = 0, base = state.settings.currency;
     rows.forEach(function (r) {
+      // حماية من الاستيراد مرتين: إن وُجدت حركة شبه مؤكدة التطابق لا تُضاف
+      if (!opts.force && state.txns.some(function (t) { return matchScore(r, t, base) >= MATCH_SURE; })) return;
       var t = makeTxn(state, { type: r.type, amount: r.amount, merchant: r.desc, date: r.date, source: 'statement', accountId: opts.accountId, raw: r.desc });
       if (!(t.amount > 0)) return;
       state.txns.push(t); n++;
@@ -1895,6 +1938,6 @@
     quickAdd: quickAdd, quickAddJSON: quickAddJSON, aiContext: aiContext, aiInstructions: aiInstructions,
     addShopItem: addShopItem, updateShopItem: updateShopItem, toggleShopItem: toggleShopItem, deleteShopItem: deleteShopItem, clearDoneShop: clearDoneShop,
     product: product, cartAdd: cartAdd, cartUpdate: cartUpdate, cartRemove: cartRemove, cartClear: cartClear, cartTotals: cartTotals, cartCheckout: cartCheckout, shelfPrice: shelfPrice,
-    parseStatement: parseStatement, reconcile: reconcile, importStatementRows: importStatementRows
+    parseStatement: parseStatement, reconcile: reconcile, importStatementRows: importStatementRows, nameSimilarity: nameSimilarity, matchScore: matchScore
   };
 });
