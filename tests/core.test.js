@@ -601,3 +601,23 @@ test('تغيير حساب الحركة بعد إضافتها ينقل المبل
   C.updateTxn(s, r.txn.id, { accountId: idb });
   assert.deepEqual([bal()[ida], bal()[idb]], [100, 40]);
 });
+
+test('رسالة الراتب: تصنَّف راتبا مسجلا في الإعدادات، وإشعار دعاء حتى لو إشعارات الحركات مطفأة', () => {
+  const s = C.defaultState();
+  s.settings.income = 900;
+  const r = C.ingestSms(s, { text: 'Your A/C XXXX0011 has been credited with OMR 900.000 SALARY FOR DEC. Avl Bal OMR 1,050.000', sender: 'BankMuscat' }, new Date(2026, 11, 25, 9));
+  assert.equal(r.status, 'added');
+  assert.equal(r.txn.category, 'salary');
+  assert.equal(r.txn.expected, true);
+  const dua = r.notifications.find(n => n.id.startsWith('dua-'));
+  assert.ok(dua && dua.body.includes('بارك لي في رزقي') && dua.title.includes('900'));
+  assert.ok(C.describeResult(s, r).includes('الراتب المسجل'));
+  // الميزانية تبقى على الراتب المسجل لا ضعفه
+  assert.equal(C.summary(s, new Date(2026, 11, 26)).income, 900);
+  // إيداع عادي بلا كلمة راتب: لا دعاء
+  const r2 = C.ingestSms(s, { text: 'Your A/C XXXX0011 has been credited with OMR 20.000 transfer from AHMED', sender: 'BankMuscat' }, new Date(2026, 11, 26, 9));
+  assert.ok(!r2.notifications.some(n => n.id.startsWith('dua-')));
+  s.settings.notify.dua = false;
+  const r3 = C.ingestSms(s, { text: 'Salary credited OMR 50.000 to your A/C XXXX0011', sender: 'BankMuscat' }, new Date(2026, 11, 27, 9));
+  assert.ok(!r3.notifications.some(n => n.id.startsWith('dua-')));
+});

@@ -481,7 +481,7 @@
         limits: {},
         smallThreshold: 0,
         // الافتراضي هادئ: حد الصباح، تجاوز الميزانية، الالتزامات القادمة، وملخص أسبوعي. الباقي يُفعَّل من الإعدادات
-        notify: { txn: false, thresholds: true, morning: true, insight: false, evening: false, weekly: true, recurring: true }, notifyQuiet: true,
+        notify: { txn: false, thresholds: true, morning: true, insight: false, evening: false, weekly: true, recurring: true, dua: true }, notifyQuiet: true,
         onboarded: false,
         lang: 'ar',
         fixed: [],
@@ -713,11 +713,22 @@
       t.fixed = true; t.fixedId = fixedItem.id; t.category = 'fixed';
       if (!t.merchant) t.merchant = fixedItem.name;
     }
+    // رسالة الراتب: تصنَّف راتبا، وإن كان الراتب مسجلا في الإعدادات فهي «وصول الراتب المتوقع» لا دخل إضافي
+    var isSalary = t.type === 'credit' && SALARY_RE.test(normalize(text));
+    if (isSalary) { t.category = 'salary'; if (state.settings.income > 0) t.expected = true; }
     state.txns.push(t);
     sortTxns(state);
     var notes = [];
-    if (state.settings.notify.txn) notes.push(txnNotification(state, t, now));
+    if (isSalary && state.settings.notify.dua !== false) notes.push(duaNotification(state, t));
+    else if (state.settings.notify.txn) notes.push(txnNotification(state, t, now));
     return { status: 'added', txn: t, notifications: notes.concat(thresholdNotifications(state, now)) };
+  }
+
+  var SALARY_RE = /salary|payroll|\bsal\b|راتب|رواتب/i;
+  var DUA = 'اللهم بارك لي في رزقي وارزقني من حيث لا أحتسب، اللهم اجعل الرزق الذي رزقتني فيه مباركا ونافعا، وأسألك يا الله أن تجعله زادا لي في طاعتك وخدمة الناس، وأن تجعلني ممن يستخدمون نعمتك في طاعتك وإحسانك';
+  function duaNotification(state, t) {
+    var base = state.settings.currency;
+    return { id: 'dua-' + t.id, title: L('وصل راتبك 💼 ', 'Your salary arrived 💼 ') + formatMoney(amt(t, base), base), body: DUA };
   }
 
   function txnNotification(state, t, now) {
@@ -1577,6 +1588,7 @@
     var t = r.txn, m = formatMoney(amt(t, base), base), fx = fixedName(state, t);
     if (r.status === 'merged') return L('دُمجت مع حركة ' + m + ' الموجودة', 'Merged with the existing ' + m + ' transaction');
     if (r.status === 'linked') return L('رُبطت بالحركة المسجلة ' + m, 'Linked to the recorded ' + m + ' transaction');
+    if (t.category === 'salary' && t.expected) return L('وصل راتبك ' + m + '، وهو الراتب المسجل في الإعدادات فلا يُحسب دخلا إضافيا', 'Salary ' + m + ' arrived: the salary set in Settings, not extra income');
     if (t.fixed) return L('أضيف التزام ثابت ' + m + (fx ? ' (' + fx + ')' : '') + '، ولا يُحسب من المصروفات', 'Added fixed commitment ' + m + (fx ? ' (' + fx + ')' : '') + ', not counted as spending');
     return L('أضيف ' + (t.type === 'debit' ? 'خصم ' : 'إيداع ') + m + (t.merchant ? ' من ' + t.merchant : ''), 'Added ' + (t.type === 'debit' ? 'debit ' : 'credit ') + m + (t.merchant ? ' from ' + t.merchant : ''));
   }

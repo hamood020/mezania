@@ -113,7 +113,7 @@
     call('schedule', C.plan(state, new Date()));
   }
   // داخل التطبيق يكفي التنبيه على الشاشة: لا نرسل إشعارا عن حركة أدخلتها بنفسك، فقط تجاوز الحدود
-  function notifyAll(list) { (list || []).filter(function (n) { return String(n.id).indexOf('th-') === 0; }).forEach(function (n) { call('notify', n); }); }
+  function notifyAll(list) { (list || []).filter(function (n) { return /^(th|dua)-/.test(String(n.id)); }).forEach(function (n) { call('notify', n); }); }
 
   window.onNativeEvent = function (name, data) {
     if (name === 'stateChanged' && data) { state = C.migrate(JSON.parse(data)); render(); }
@@ -199,7 +199,7 @@
   function txItem(t) {
     var c = catOf(t.category), base = cur();
     var src = t.source === 'sms' ? T('رسالة') : t.source === 'receipt' ? T('فاتورة') : T('يدوي');
-    var badge = t.fixed ? T('<span class="badge">ثابت</span>') : t.linked ? T('<span class="badge">مطابقة</span>') : '';
+    var badge = t.fixed ? T('<span class="badge">ثابت</span>') : t.expected ? '<span class="badge">' + tl('الراتب المسجل', 'Set salary') + '</span>' : t.linked ? T('<span class="badge">مطابقة</span>') : '';
     var title = t.merchant || (t.fixed && fixedName(t.fixedId)) || c.name;
     var sub = t.fixed && t.fixedId ? fixedName(t.fixedId) : c.name + (t.sub && C.subName(t.category, t.sub) ? ' · ' + C.subName(t.category, t.sub) : '');
     var foreign = t.currency !== base && !hidden() ? '<span class="s">' + esc(C.formatMoney(t.amount, t.currency)) + '</span>' : '';
@@ -931,7 +931,7 @@
     h += T('<div class="card"><b style="display:block;margin-bottom:8px">العملة</b><select class="in" id="s-cur">') + Object.keys(C.CURRENCIES).map(function (k) {
       return '<option value="' + k + '"' + (k === st.currency ? ' selected' : '') + '>' + C.curName(k) + ' (' + C.curShort(k) + ')</option>';
     }).join('') + T('</select><p class="small muted" style="margin-bottom:0">تُحوَّل الحركات بالعملات الأخرى إلى عملتك بأسعار ثابتة تقريبية.</p></div>');
-    var tg = [['txn', T('خصم أو إيداع'), T('عند وصول رسالة البنك')], ['thresholds', T('بلوغ 80٪ و100٪'), T('للميزانية ولكل فئة')], ['morning', T('حد اليوم'), T('9 صباحا')], ['insight', T('مقترح أو حالة اليوم'), T('4 عصرا')], ['evening', T('ملخص اليوم'), T('9 مساء')], ['weekly', T('ملخص الأسبوع'), T('السبت 8 مساء')], ['recurring', T('الالتزامات والدفعات المتكررة'), T('قبلها بيومين')]];
+    var tg = [['txn', T('خصم أو إيداع'), T('عند وصول رسالة البنك')], ['thresholds', T('بلوغ 80٪ و100٪'), T('للميزانية ولكل فئة')], ['morning', T('حد اليوم'), T('9 صباحا')], ['insight', T('مقترح أو حالة اليوم'), T('4 عصرا')], ['evening', T('ملخص اليوم'), T('9 مساء')], ['weekly', T('ملخص الأسبوع'), T('السبت 8 مساء')], ['recurring', T('الالتزامات والدفعات المتكررة'), T('قبلها بيومين')], ['dua', tl('دعاء عند وصول الراتب', 'A prayer when salary arrives'), tl('مع رسالة salary أو راتب', 'With a salary SMS')]];
     h += T('<div class="card"><b>التنبيهات</b>') + tg.map(function (t) {
       return '<label class="toggle"><div><div>' + t[1] + '</div><div class="small muted">' + t[2] + '</div></div><span class="switch"><input type="checkbox" data-n="' + t[0] + '"' + (n[t[0]] ? ' checked' : '') + '><i></i></span></label>';
     }).join('') + T('<p class="small muted" style="margin-bottom:0">التنبيهات المجدولة تُحسب من بياناتك كلما فتحت التطبيق أو وصلت رسالة بنك.</p></div>');
