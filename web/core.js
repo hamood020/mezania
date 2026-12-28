@@ -484,6 +484,8 @@
         notify: { txn: false, thresholds: true, morning: true, insight: false, evening: false, weekly: true, recurring: true, dua: true }, notifyQuiet: true,
         onboarded: false,
         lang: 'ar',
+        theme: 'blue',
+        layout: 'auto',
         fixed: [],
         savings: 0
       },

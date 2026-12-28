@@ -8,6 +8,10 @@ struct WebContainer: UIViewControllerRepresentable {
 
 /// الشاشة: صفحات web/ داخل WKWebView. لا تُحمَّل أي صفحة من خارج التطبيق.
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+    /// لون نص شريط الحالة حسب لون رأس الثيم
+    var barStyle: UIStatusBarStyle = .lightContent { didSet { setNeedsStatusBarAppearanceUpdate() } }
+    override var preferredStatusBarStyle: UIStatusBarStyle { barStyle }
+
     private var webView: WKWebView!
 
     override func loadView() {

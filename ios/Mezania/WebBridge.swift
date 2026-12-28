@@ -119,6 +119,16 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             else { controller.present(animated: true, completionHandler: nil) }
             return (true, nil)
 
+        case "setAppearance":
+            // الثيم: داكن دائما، فاتح دائما، أو حسب الجهاز؛ ولون نص شريط الحالة
+            let mode = dict["mode"] as? String ?? "auto"
+            let style: UIUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+            presenter?.view.window?.overrideUserInterfaceStyle = style
+            if let vc = presenter as? WebViewController {
+                vc.barStyle = (dict["bar"] as? String) == "dark" ? .darkContent : .lightContent
+            }
+            return (true, nil)
+
         case "haptic":
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             return (true, nil)

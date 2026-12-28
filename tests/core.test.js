@@ -621,3 +621,14 @@ test('رسالة الراتب: تصنَّف راتبا مسجلا في الإع�
   const r3 = C.ingestSms(s, { text: 'Salary credited OMR 50.000 to your A/C XXXX0011', sender: 'BankMuscat' }, new Date(2026, 11, 27, 9));
   assert.ok(!r3.notifications.some(n => n.id.startsWith('dua-')));
 });
+
+test('الثيم: الافتراضي أزرق بعرض حسب الثيم، ويبقى لمن عنده بيانات قديمة', () => {
+  const s = C.defaultState();
+  assert.equal(s.settings.theme, 'blue');
+  assert.equal(s.settings.layout, 'auto');
+  delete s.settings.theme; delete s.settings.layout;
+  const m = C.migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(m.settings.theme, 'blue');
+  m.settings.theme = 'night';
+  assert.equal(C.migrate(JSON.parse(JSON.stringify(m))).settings.theme, 'night');
+});

@@ -29,6 +29,7 @@
         d(6) + ' Opening Balance 500.000', d(5) + ' POS LULU HYPERMARKET 12.500 487.500', d(4) + ' SALARY CREDIT 800.000 1,287.500',
         d(2) + ' SHELL OMAN BARKA 14.700 1,272.800', d(1) + ' ATM WITHDRAWAL 20.000 1,252.800'].join('\n') };
     },
+    setAppearance: function () { return true; },
     scanItem: function () { return { barcode: '6281007000123', price: 0.65 }; },
     pickPhoto: function () { return C.parseReceipt('Cafe Nero\nGrand Total OMR 4.410', { base: state.settings.currency }); },
     pickPDF: function () { return C.parseReceipt('Omantel\nInvoice\nAmount Due 18.900', { base: state.settings.currency }); },
@@ -134,6 +135,45 @@
     document.documentElement.dir = en() ? 'ltr' : 'rtl';
     document.title = en() ? 'Mezania' : T('ميزانيتي');
   }
+  // ------------------------------------------------------------ الثيمات
+  // colors: لمعاينة البطاقة [الرأس، الخلفية، البطاقة، العلامة]؛ bar: لون نص شريط الحالة فوق الرأس
+  var THEMES = [
+    { id: 'blue', ar: 'أزرق ميزانيتي', en: 'Mezania blue', dar: 'الأصلي، ويتبع الوضع الليلي للجهاز', den: 'The original; follows dark mode', layout: 'cards', mode: 'auto', bar: 'light', colors: ['#185fa5', '#f4f6fa', '#ffffff', '#378add'] },
+    { id: 'night', ar: 'ليل وذهب', en: 'Night & gold', dar: 'داكن دائما، رقم كبير بلا رأس ملوّن', den: 'Always dark, big number, no coloured header', layout: 'glass', mode: 'dark', bar: 'light', colors: ['#0b0f1a', '#0b0f1a', '#141a29', '#d9b26a'] },
+    { id: 'sand', ar: 'رملي', en: 'Sand', dar: 'ألوان دافئة، صفحة مسطحة وقائمة بخطوط', den: 'Warm tones, flat page, ruled list', layout: 'flat', mode: 'light', bar: 'dark', colors: ['#f6f1e7', '#f6f1e7', '#fffdf8', '#b5582f'] },
+    { id: 'mint', ar: 'نعناعي', en: 'Mint', dar: 'أخضر هادئ، مضغوط ليعرض حركات أكثر', den: 'Calm green, compact to show more', layout: 'compact', mode: 'light', bar: 'light', colors: ['#0f6b4f', '#eef6f2', '#ffffff', '#13855f'] },
+    { id: 'plum', ar: 'بنفسجي', en: 'Plum', dar: 'رأس متدرج كبير وأيقونات دائرية', den: 'Big gradient header, round icons', layout: 'bold', mode: 'light', bar: 'light', colors: ['#5b2a9e', '#f5f2fb', '#ffffff', '#9b6ae0'] }
+  ];
+  var LAYOUTS = [['auto', 'حسب الثيم', 'Match theme'], ['cards', 'بطاقات', 'Cards'], ['glass', 'زجاجي', 'Glass'], ['flat', 'مسطح', 'Flat'], ['compact', 'مضغوط', 'Compact'], ['bold', 'عريض', 'Bold']];
+  var lastLook = '';
+  function themeOf(id) { return THEMES.find(function (x) { return x.id === id; }) || THEMES[0]; }
+  function applyTheme() {
+    var th = themeOf(state.settings.theme), lay = state.settings.layout && state.settings.layout !== 'auto' ? state.settings.layout : th.layout;
+    var root = document.documentElement;
+    if (th.id === 'blue') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', th.id);
+    if (lay === 'cards') root.removeAttribute('data-layout'); else root.setAttribute('data-layout', lay);
+    var look = th.mode + '|' + th.bar;
+    if (look !== lastLook) { lastLook = look; call('setAppearance', { mode: th.mode, bar: th.bar }).catch(function () {}); }
+  }
+  function viewTheme() {
+    var back = '<button class="ib" data-go="settings" aria-label="' + tl('رجوع', 'Back') + '">' + icon('back') + '</button>';
+    var st = state.settings, h = header({ title: tl('المظهر', 'Appearance'), short: true, left: back });
+    h += '<div class="body" style="margin-top:14px"><div class="sec"><h2>' + tl('الثيم', 'Theme') + '</h2></div><div class="themes">' +
+      THEMES.map(function (t) {
+        var c = t.colors;
+        return '<button data-theme-id="' + t.id + '" class="' + (themeOf(st.theme).id === t.id ? 'on' : '') + '"><div class="pv" style="background:' + c[1] + '">' +
+          '<i style="height:34px;background:' + c[0] + ';border-radius:0 0 10px 10px"></i>' +
+          '<i style="height:14px;margin:8px 8px 0;border-radius:5px;background:' + c[2] + '"></i>' +
+          '<i style="height:14px;margin:5px 8px 0;border-radius:5px;background:' + c[2] + '"></i>' +
+          '<i style="height:8px;width:40%;margin:6px 8px 0;border-radius:4px;background:' + c[3] + '"></i></div>' +
+          '<b>' + tl(t.ar, t.en) + '</b><span>' + tl(t.dar, t.den) + '</span></button>';
+      }).join('') + '</div>';
+    h += '<div class="sec"><h2>' + tl('طريقة العرض', 'Layout') + '</h2></div><div class="card"><p class="small muted" style="margin:0">' +
+      tl('كل ثيم يأتي بطريقة عرض، وتقدر تختار غيرها.', 'Each theme comes with a layout; you can pick another.') + '</p><div class="layouts">' +
+      LAYOUTS.map(function (l) { return '<button data-layout-id="' + l[0] + '" class="' + ((st.layout || 'auto') === l[0] ? 'on' : '') + '">' + tl(l[1], l[2]) + '</button>'; }).join('') + '</div></div>';
+    return h + '</div>';
+  }
+
   function langSelect(id) {
     return '<select class="in" id="' + id + '"><option value="ar"' + (en() ? '' : ' selected') + T('>العربية</option><option value="en"') + (en() ? ' selected' : '') + '>English</option></select>';
   }
@@ -243,10 +283,10 @@
 
   function ring(f) {
     var r = 30, c = 2 * Math.PI * r, v = Math.min(1, Math.max(0, f));
-    return '<svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + r + '" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="7"/>' +
-      '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="' + (f > 1 ? '#ffb4a8' : '#fff') + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * v) + ' ' + c + '" transform="rotate(-90 38 38)"/>' +
-      '<text x="38" y="38" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">' + Math.round(f * 100) + T('٪</text>') +
-      T('<text x="38" y="52" text-anchor="middle" font-size="9.5" fill="#b5d4f4">مصروف</text></svg>');
+    return '<svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="' + r + '" fill="none" style="stroke:var(--ring-track)" stroke-width="7"/>' +
+      '<circle cx="38" cy="38" r="' + r + '" fill="none" style="stroke:' + (f > 1 ? '#ffb4a8' : 'var(--hdr-fill)') + '" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * v) + ' ' + c + '" transform="rotate(-90 38 38)"/>' +
+      '<text x="38" y="38" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--hdr-ink)">' + Math.round(f * 100) + T('٪</text>') +
+      T('<text x="38" y="52" text-anchor="middle" font-size="9.5" style="fill:var(--hdr-muted)">مصروف</text></svg>');
   }
 
   // ------------------------------------------------------------ الرئيسية
@@ -295,7 +335,7 @@
       return ((t.merchant || '') + ' ' + catOf(t.category).name + ' ' + C.subName(t.category, t.sub) + ' ' + (t.note || '') + ' ' + fixedName(t.fixedId)).toLowerCase().indexOf(q) !== -1;
     });
     var h = header({ title: T('الحركات'), short: true, right: eyeBtn(),
-      body: T('<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="') + esc(txFilter.q) + '" style="margin-top:12px;background:rgba(255,255,255,.95);color:#0b2540;border:0">' });
+      body: T('<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="') + esc(txFilter.q) + '" style="margin-top:12px;background:var(--card);color:var(--ink);border:0">' });
     h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', T('الكل')], ['debit', T('المصروف')], ['fixed', T('الثابتة')], ['credit', T('الدخل')]].map(function (o) {
       return '<button data-v="' + o[0] + '" class="' + (txFilter.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
     }).join('') + '</div>';
@@ -305,7 +345,7 @@
   }
 
   // ------------------------------------------------------------ التحليل
-  var DONUT = ['#0c447c', '#185fa5', '#378add', '#85b7eb', '#b5d4f4'];
+  var DONUT = ['var(--d1)', 'var(--d2)', 'var(--d3)', 'var(--d4)', 'var(--d5)'];
   function donut(list, total) {
     var r = 46, c = 2 * Math.PI * r, off = 0;
     var top = list.slice(0, 4), rest = list.slice(4).reduce(function (a, x) { return a + x.spent; }, 0);
@@ -313,7 +353,7 @@
     if (rest > 0) parts.push({ name: T('أخرى'), v: rest });
     var arcs = parts.map(function (p, i) {
       var len = c * p.v / (total || 1);
-      var s = '<circle cx="64" cy="64" r="' + r + '" fill="none" stroke="' + DONUT[i] + '" stroke-width="16" stroke-dasharray="' + Math.max(0, len - 1.5) + ' ' + c + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 64 64)"/>';
+      var s = '<circle cx="64" cy="64" r="' + r + '" fill="none" style="stroke:' + DONUT[i] + '" stroke-width="16" stroke-dasharray="' + Math.max(0, len - 1.5) + ' ' + c + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 64 64)"/>';
       off += len; return s;
     }).join('');
     var svg = '<svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="' + r + '" fill="none" stroke="var(--soft)" stroke-width="16"/>' + arcs +
@@ -924,6 +964,7 @@
     var nFixed = st.fixed.length;
     h += '<div class="card list">' +
       T('<label class="lrow"><span class="li">🌐</span><span class="grow">اللغة</span>') + langSelect('s-lang').replace('class="in"', 'class="in mini"') + '</label>' +
+      '<button class="lrow" data-go="theme"><span class="li">🎨</span><span class="grow">' + tl('المظهر والثيم', 'Appearance & theme') + '</span><span class="muted small">' + tl(themeOf(st.theme).ar, themeOf(st.theme).en) + '</span>' + icon('chev') + '</button>' +
       T('<button class="lrow" id="b-edit"><span class="li">💼</span><span class="grow">الراتب ويوم نزوله</span><span class="muted small">') + money(st.income) + T(' · يوم ') + st.salaryDay + '</span>' + icon('chev') + '</button>' +
       T('<button class="lrow" data-go="budget"><span class="li">📌</span><span class="grow">الالتزامات الثابتة</span><span class="muted small">') + (nFixed ? nFixed + T(' التزام') : T('لا يوجد')) + '</span>' + icon('chev') + '</button>' +
       T('<label class="lrow"><span class="li">👁️</span><span class="grow">إخفاء المبالغ</span><span class="switch"><input type="checkbox" id="s-hide"') + (st.hideAmounts ? ' checked' : '') + '><i></i></span></label></div>';
@@ -1081,6 +1122,8 @@
     if (el.hasAttribute('data-close')) return closeSheet();
     if (el.dataset.tab) return go(el.dataset.tab);
     if (el.dataset.go) return go(el.dataset.go);
+    if (el.dataset.themeId) { state.settings.theme = el.dataset.themeId; state.settings.layout = 'auto'; return save().then(render); }
+    if (el.dataset.layoutId) { state.settings.layout = el.dataset.layoutId; return save().then(render); }
     if (el.dataset.aiq) return aiSend(el.dataset.aiq);
     if (el.dataset.lists) { listTab = el.dataset.lists; return go('lists'); }
     if (el.dataset.shop) { C.toggleShopItem(state, el.dataset.shop); call('haptic'); return save().then(render); }
@@ -1378,7 +1421,8 @@
 
   function render() {
     applyLang();
-    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk, lists: viewLists, recon: viewRecon }[tab]();
+    applyTheme();
+    var v = { home: viewHome, txns: viewTxns, analysis: viewAnalysis, budget: viewBudget, settings: viewSettings, shortcut: viewShortcut, ask: viewAsk, lists: viewLists, recon: viewRecon, theme: viewTheme }[tab]();
     $('#view').innerHTML = v;
     $('#tabbar').innerHTML = tabbar();
   }
