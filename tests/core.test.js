@@ -632,3 +632,99 @@ test('الثيم: الافتراضي أزرق بعرض حسب الثيم، وي�
   m.settings.theme = 'night';
   assert.equal(C.migrate(JSON.parse(JSON.stringify(m))).settings.theme, 'night');
 });
+
+// ---------------------------------------------------------------- قوالب البنوك والثقة والمراجعة
+test('قوالب البنوك: رسائل حقيقية تُقرأ بالقالب بدقة وثقة عالية', () => {
+  const cases = [
+    ['تم إجراء معاملة بمبلغ OMR 14.700 على بطاقتك التي تنتهي بالرقم\n9849 بتاريخ 2026-25-12 16:34 في SHELL OMAN - BARKA HIGH. BARKA. رصيدك الحالي OMR 156.829', 'BankMuscat',
+      { template: 'ar_card', type: 'debit', amount: 14.7, merchant: 'SHELL OMAN - BARKA HIGH', account: '9849', balance: 156.829, bank: 'bankmuscat' }],
+    ['Dear Customer, You have sent OMR 5.400 to IMAN################HADI from your a/c 0366XXXXXXXX0011 on 23/12/2026 14:04:11 using Mobile Payment services. Txn Id BMCT016514313567. Avl Bal OMR 775.181.', 'BankMuscat',
+      { template: 'mpay_sent', type: 'debit', amount: 5.4, merchant: 'IMAN…HADI', account: '0011', balance: 775.181 }],
+    ['Dear Customer, You have received OMR 0.100 from KHALID MOHSIN ZAHRAN in your a/c 0366XXXXXXXX0011 using Mobile Payment services . Txn Id NBOM0123456789. Avl Bal OMR 775.281.', 'NBO',
+      { template: 'mpay_received', type: 'credit', amount: 0.1, merchant: 'KHALID MOHSIN ZAHRAN', account: '0011', balance: 775.281, bank: 'nbo' }],
+    ['Your a/c XXXX4521 has been debited with OMR 12.500 at LULU HYPERMARKET on 14/12/26. Avl Bal OMR 1,234.750', 'BankDhofar',
+      { template: 'en_account', type: 'debit', amount: 12.5, merchant: 'LULU HYPERMARKET', account: '4521', balance: 1234.75, bank: 'dhofar' }],
+    ['تم خصم مبلغ ٨٫٧٥٠ ر.ع من حسابك رقم ***7788 لدى طلبات بتاريخ 2026/12/14. الرصيد المتاح 540.120 ر.ع', 'SoharIntl',
+      { template: 'ar_account', type: 'debit', amount: 8.75, merchant: 'طلبات', account: '7788', balance: 540.12, bank: 'sohar' }]
+  ];
+  for (const [text, sender, want] of cases) {
+    const p = C.parseSms(text, sender);
+    for (const k of Object.keys(want)) assert.equal(p[k], want[k], k + ' في: ' + text.slice(0, 40));
+    assert.equal(p.confidence, 0.95);
+  }
+});
+
+test('تعرّف البنك من المرسل أو من النص', () => {
+  assert.equal(C.detectBank('HSBC', ''), 'hsbc');
+  assert.equal(C.detectBank('ahlibank', ''), 'ahli');
+  assert.equal(C.detectBank('Muzn', ''), 'muzn');
+  assert.equal(C.detectBank('', 'Txn Id BMCT01651'), 'bankmuscat');
+  assert.equal(C.detectBank('', 'شكرا لاستخدامك بنك ظفار'), 'dhofar');
+  assert.equal(C.detectBank('12345', 'hello'), '');
+});
+
+test('المحلل العام احتياطي: ثقة أقل كلما نقصت الحقول', () => {
+  const p = C.parseSms('debited OMR 2.500 at OMAN OIL', 'B');
+  assert.equal(p.template, '');
+  assert.equal(p.amount, 2.5);
+  assert.ok(p.confidence < 0.8 && p.confidence >= 0.6);
+});
+
+test('الثقة والمراجعة: فئة «أخرى» تُعلَّم «راجِعني»، والتاجر المعروف لا', () => {
+  const s = C.defaultState();
+  const r = C.ingestSms(s, { text: 'Your a/c XXXX4521 has been debited with OMR 3.000 at ZXQ TRADING on 14/12/26. Avl Bal OMR 100.000', sender: 'BankMuscat' }, new Date(2026, 11, 14));
+  assert.equal(r.txn.category, 'other');
+  assert.ok(r.txn.review && r.txn.needsReviewCategory);
+  assert.ok(r.txn.confidence <= 0.6);
+  // التأكيد يزيل العلامة ويحفظ التاجر
+  C.updateTxn(s, r.txn.id, { category: 'shopping' });
+  assert.ok(!r.txn.review);
+  const r2 = C.ingestSms(s, { text: 'Your a/c XXXX4521 has been debited with OMR 4.000 at ZXQ TRADING on 15/12/26. Avl Bal OMR 96.000', sender: 'BankMuscat' }, new Date(2026, 11, 15));
+  assert.equal(r2.txn.category, 'shopping');
+  assert.ok(!r2.txn.review);
+  assert.ok(r2.txn.confidence >= 0.9);
+  // تاجر معروف من الكلمات (لولو): لا مراجعة
+  const r3 = C.ingestSms(s, { text: 'Your a/c XXXX4521 has been debited with OMR 9.000 at LULU HYPERMARKET on 16/12/26. Avl Bal OMR 87.000', sender: 'BankMuscat' }, new Date(2026, 11, 16));
+  assert.ok(!r3.txn.review);
+});
+
+test('الحساب من آخر أرقام الرسالة: يُطلب تأكيده مرة، ثم يُتعلَّم', () => {
+  const s = C.defaultState();
+  const a = C.addAccount(s, { name: 'الراتب', opening: 0 });
+  const b = C.addAccount(s, { name: 'التوفير', opening: 0 });
+  const msg = (n, amt) => ({ text: 'Your a/c XXXX4521 has been debited with OMR ' + amt + ' at LULU HYPERMARKET on ' + n + '/12/26. Avl Bal OMR 50.000', sender: 'BankMuscat' });
+  const r = C.ingestSms(s, msg(14, '1.000'), new Date(2026, 11, 14));
+  assert.ok(r.txn.needsReviewAccount && r.txn.review);
+  C.updateTxn(s, r.txn.id, { accountId: b.id });
+  const r2 = C.ingestSms(s, msg(15, '2.000'), new Date(2026, 11, 15));
+  assert.equal(r2.txn.accountId, b.id);
+  assert.ok(!r2.txn.needsReviewAccount);
+  assert.ok(a.id);
+});
+
+test('الاسترداد يُربط بالخصم الأصلي ويلغيه من المصروفات', () => {
+  const s = C.defaultState();
+  const d = C.ingestSms(s, { text: 'Your a/c XXXX4521 has been debited with OMR 25.000 at NOON on 10/12/26. Avl Bal OMR 75.000', sender: 'BankMuscat' }, new Date(2026, 11, 10));
+  const before = C.summary(s, new Date(2026, 11, 20)).spent;
+  const r = C.ingestSms(s, { text: 'Refund: your a/c XXXX4521 has been credited with OMR 25.000 from NOON on 18/12/26. Avl Bal OMR 100.000', sender: 'BankMuscat' }, new Date(2026, 11, 18));
+  assert.equal(r.txn.category, 'refund');
+  assert.equal(r.txn.reverses, d.txn.id);
+  assert.equal(d.txn.reversedBy, r.txn.id);
+  assert.equal(C.summary(s, new Date(2026, 11, 20)).spent, round3(before - 25));
+  function round3(x) { return Math.round(x * 1000) / 1000; }
+});
+
+test('رسوم منفصلة في الرسالة تُذكر في الملاحظة، وتابي تُعلَّم قسطا', () => {
+  const s = C.defaultState();
+  const r = C.ingestSms(s, { text: 'Your card XX9090 was used for OMR 11.800 at AMAZON.COM. Fees OMR 0.250. Avl Bal OMR 300.000', sender: 'BankMuscat' }, new Date(2026, 11, 14));
+  assert.ok(r.txn.note.includes('0.250'), r.txn.note);
+  const r2 = C.ingestSms(s, { text: 'Your a/c XXXX4521 has been debited with OMR 15.000 at TABBY on 14/12/26. Avl Bal OMR 285.000', sender: 'BankMuscat' }, new Date(2026, 11, 14, 12));
+  assert.ok(r2.txn.bnpl);
+  assert.equal(r2.txn.category, 'shopping');
+});
+
+test('مفتاح التاجر: بلا POS وفروع ومدن ومراجع، فتتجمع الحركات', () => {
+  assert.equal(C.merchantKey('POS LULU HYPERMARKET MUSCAT OM'), C.merchantKey('Lulu Hypermarket'));
+  assert.equal(C.merchantKey('SHELL OMAN - BARKA HIGH'), C.merchantKey('SHELL SEEB 0231'));
+  assert.equal(C.merchantKey('STARBUCKS #1234 QURUM'), 'starbucks');
+});

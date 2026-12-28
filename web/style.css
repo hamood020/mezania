@@ -456,3 +456,9 @@ html[data-layout="bold"] .item .a { font-size: 16px; }
 .layouts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .layouts button { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 13px; }
 .layouts button.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+
+/* علامة «راجِعني» للحركات غير المؤكدة */
+.badge.rv { background: #fff1d6; color: #8a5a00; }
+.rvtip { width: 100%; text-align: start; background: #fff6e3; color: #7a4b00; margin: 10px 0 4px; }
+html[data-theme="night"] .badge.rv, html[data-theme="night"] .rvtip { background: #3a2c10; color: #f3cf86; }
+@media (prefers-color-scheme: dark) { html:not([data-theme]) .badge.rv, html:not([data-theme]) .rvtip { background: #3a2c10; color: #f3cf86; } }

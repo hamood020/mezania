@@ -61,7 +61,7 @@
   function S(id, name, words) { return { id: id, name: name, words: words || [] }; }
   var CATEGORIES = [
     { id: 'food', name: 'مطاعم ومقاهٍ', icon: '🍽️', type: 'debit', subs: [
-      S('delivery', 'توصيل طلبات', ['talabat', 'deliveroo', 'careem food', 'hungerstation', 'jahez', 'keeta', 'طلبات']),
+      S('delivery', 'توصيل طلبات', ['talabat', 'akeed', 'deliveroo', 'careem food', 'hungerstation', 'jahez', 'keeta', 'طلبات']),
       S('cafe', 'مقاهي', ['cafe', 'café', 'coffee', 'starbucks', 'costa', 'tim hortons', 'caribou', 'مقهى', 'كافيه', 'قهوة', 'كرك', 'شاي']),
       S('sweets', 'حلويات ومخابز', ['bakery', 'sweets', 'cake', 'baskin', 'مخبز', 'حلويات', 'حلوى', 'كيك', 'آيس']),
       S('restaurant', 'مطاعم', ['restaurant', 'mcdonald', 'kfc', 'pizza', 'burger', 'shawarma', 'hardee', 'subway', 'مطعم', 'شاورما', 'غداء', 'عشاء', 'فطور'])
@@ -70,10 +70,10 @@
       S('veg', 'خضار وفواكه', ['خضار', 'فواكه', 'فاكهة']),
       S('meat', 'لحوم وأسماك', ['butcher', 'fish', 'ملحمة', 'لحم', 'دجاج', 'سمك', 'أسماك']),
       S('cleaning', 'منظفات', ['منظفات', 'صابون', 'مناديل']),
-      S('supplies', 'مقاضي البيت', ['lulu', 'carrefour', 'hypermarket', 'supermarket', 'nesto', 'spar', 'al meera', 'al fair', 'grocery', 'هايبر', 'بقالة', 'ميرة', 'مقاضي', 'سوبرماركت', 'حليب', 'خبز'])
+      S('supplies', 'مقاضي البيت', ['lulu', 'carrefour', 'hypermarket', 'supermarket', 'nesto', 'spar', 'al meera', 'almeera', 'al fair', 'sultan center', 'the sultan center', 'safeer', 'ramez', 'grocery', 'لولو', 'نستو', 'كارفور', 'الميرة', 'مركز سلطان', 'سفير', 'رامز', 'هايبر', 'بقالة', 'ميرة', 'مقاضي', 'سوبرماركت', 'حليب', 'خبز'])
     ] },
     { id: 'car', name: 'السيارة', icon: '🚗', type: 'debit', subs: [
-      S('fuel', 'بنزين', ['fuel', 'petrol', 'shell', 'oman oil', 'omanoil', 'al maha', 'almaha', 'adnoc', 'enoc', 'بنزين', 'وقود', 'نفط', 'المها', 'ديزل']),
+      S('fuel', 'بنزين', ['fuel', 'petrol', 'shell', 'oman oil', 'omanoil', 'oq ', 'oq station', 'oqsfs', 'al maha', 'almaha', 'adnoc', 'enoc', 'عمان أويل', 'عمان اويل', 'شل ', 'أوكيو', 'اوكيو', 'بنزين', 'وقود', 'نفط', 'المها', 'ديزل']),
       S('service', 'صيانة', ['garage', 'service center', 'workshop', 'صيانة سيارة', 'كراج', 'ورشة', 'زيت', 'ميكانيكي']),
       S('parts', 'قطع غيار وإطارات', ['tyre', 'tire', 'spare', 'battery', 'إطار', 'تواير', 'قطع غيار', 'بطارية']),
       S('wash', 'غسيل', ['car wash', 'غسيل سيارة', 'مغسلة سيارات']),
@@ -82,10 +82,10 @@
       S('parking', 'مواقف ورسوم طرق', ['parking', 'toll', 'salik', 'مواقف', 'موقف'])
     ] },
     { id: 'home', name: 'المنزل', icon: '🏡', type: 'debit', subs: [
-      S('electricity', 'كهرباء', ['electricity', 'nama', 'mazoon', 'muscat electricity', 'dhofar power', 'كهرباء']),
+      S('electricity', 'كهرباء', ['electricity', 'nama', 'نماء', 'mazoon', 'مزون', 'muscat electricity', 'dhofar power', 'كهرباء']),
       S('water', 'ماء', ['water', 'مياه', 'تانكر']),
       S('gas', 'غاز', ['gas cylinder', 'غاز', 'اسطوانة']),
-      S('internet', 'إنترنت', ['internet', 'fiber', 'fibre', 'awasr', 'انترنت', 'إنترنت', 'فايبر']),
+      S('internet', 'إنترنت', ['internet', 'fiber', 'fibre', 'awasr', 'أواصر', 'اواصر', 'انترنت', 'إنترنت', 'فايبر']),
       S('repair', 'صيانة المنزل', ['plumber', 'electrician', 'ac service', 'سباك', 'كهربائي', 'مكيف', 'صيانة المنزل', 'صيانة البيت']),
       S('furniture', 'أثاث وأدوات', ['ikea', 'home centre', 'home center', 'pan emirates', 'danube', 'ace hardware', 'أثاث', 'مفروشات', 'أدوات منزلية']),
       S('maid', 'عاملة منزلية', ['maid', 'عاملة', 'خادمة', 'شغالة'])
@@ -104,7 +104,7 @@
     { id: 'shopping', name: 'تسوق', icon: '🛍️', type: 'debit', subs: [
       S('clothes', 'ملابس وأحذية', ['zara', 'h&m', 'centrepoint', 'max ', 'splash', 'shoe', 'ملابس', 'أحذية', 'حذاء', 'دشداشة', 'عباية']),
       S('electronics', 'إلكترونيات', ['apple.com', 'apple store', 'sharaf', 'samsung', 'إلكترونيات', 'جوال جديد', 'لابتوب']),
-      S('online', 'تسوق إلكتروني', ['amazon', 'noon', 'shein', 'aliexpress', 'temu']),
+      S('online', 'تسوق إلكتروني', ['amazon', 'noon', 'shein', 'aliexpress', 'temu', 'tabby', 'tamara', 'تابي', 'تمارا']),
       S('general', 'تسوق عام', ['mall', 'store', 'shop', 'مول', 'متجر'])
     ] },
     { id: 'personal', name: 'عناية شخصية', icon: '💈', type: 'debit', subs: [
@@ -132,7 +132,7 @@
     { id: 'transport', name: 'سفر ومواصلات', icon: '✈️', type: 'debit', subs: [
       S('flights', 'طيران', ['oman air', 'salamair', 'emirates', 'qatar airways', 'flydubai', 'airline', 'airways', 'طيران', 'تذكرة']),
       S('hotel', 'فنادق وإقامة', ['hotel', 'booking.com', 'airbnb', 'agoda', 'فندق', 'شاليه', 'استراحة']),
-      S('taxi', 'تاكسي ومواصلات', ['uber', 'careem', 'otaxi', 'taxi', 'mwasalat', 'تاكسي', 'أجرة', 'مواصلات', 'حافلة'])
+      S('taxi', 'تاكسي ومواصلات', ['uber', 'careem', 'otaxi', 'oman taxi', 'taxi', 'mwasalat', 'مواصلات عمان', 'تاكسي', 'أجرة', 'مواصلات', 'حافلة'])
     ] },
     { id: 'social', name: 'مناسبات وعطايا', icon: '🎁', type: 'debit', subs: [
       S('gifts', 'هدايا', ['gift', 'هدية', 'هدايا', 'عيدية']),
@@ -200,7 +200,16 @@
     return x ? x.name : '';
   }
 
+  // مفتاح التاجر: بلا POS وأرقام فروع ومراجع ومدن، فتتجمع حركات نفس التاجر وتتعلم الذاكرة أسرع
+  var CITY_RE = /\b(?:muscat|mct|seeb|al seeb|barka|sohar|salalah|nizwa|sur|ibri|bawshar|bousher|khuwair|al khuwair|qurum|ruwi|muttrah|matrah|amerat|al amerat|ghubra|azaiba|mabela|maabela|khoudh|al khoudh|rustaq|ibra|buraimi|duqm|om|omn|oman|high|branch|br)\b|مسقط|السيب|بركاء|صحار|صلالة|نزوى|صور|عبري|بوشر|الخوير|القرم|روي|مطرح|العامرات|الغبرة|العذيبة|المعبيلة|الخوض|الرستاق|البريمي|الدقم/gi;
   function merchantKey(m) {
+    var k = (m || '').toLowerCase()
+      .replace(/^\s*(?:pos|pur|purchase|ecom|e-com|online|mpay|sp \*|sq \*|paypal \*)\s*[:\-*]?\s*/i, '')
+      .replace(/[#*]\s*\d+|\bref\s*\S+|\b\d{3,}\b/g, ' ')
+      .replace(/[^a-z0-9؀-ۿ]+/g, ' ').replace(CITY_RE, ' ').replace(/\b\d+\b/g, '').replace(/\s+/g, ' ').trim();
+    return k || legacyMerchantKey(m);
+  }
+  function legacyMerchantKey(m) {
     return (m || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').replace(/\b\d+\b/g, '').trim();
   }
 
@@ -321,6 +330,66 @@
     return m ? m[1] : '';
   }
 
+  // ---------------------------------------------------------------- البنوك العمانية وقوالب رسائلها
+  // يُعرف البنك من المرسِل أو من بصمة في النص، ثم تُجرَّب القوالب المعروفة قبل المحلل العام.
+  var BANKS = [
+    { id: 'bankmuscat', ar: 'بنك مسقط', en: 'Bank Muscat', sender: /bank\s*muscat|bankmuscat|^bm$|^bmct/i, text: /bank\s*muscat|\bBMCT\d|بنك مسقط/i },
+    { id: 'nbo', ar: 'البنك الوطني العماني', en: 'NBO', sender: /^nbo|national\s*bank/i, text: /\bNBO\b|NBOM\d|national bank of oman|البنك الوطني العماني/i },
+    { id: 'muzn', ar: 'مزن', en: 'Muzn', sender: /muzn/i, text: /\bmuzn\b|مزن/i },
+    { id: 'dhofar', ar: 'بنك ظفار', en: 'Bank Dhofar', sender: /dhofar|^bdof/i, text: /bank\s*dhofar|بنك ظفار/i },
+    { id: 'sohar', ar: 'صحار الدولي', en: 'Sohar International', sender: /sohar/i, text: /sohar\s*(?:international|intl)|صحار الدولي/i },
+    { id: 'ahli', ar: 'البنك الأهلي', en: 'Ahli Bank', sender: /ahli/i, text: /ahli\s*bank|البنك الأهلي/i },
+    { id: 'oab', ar: 'العربي العماني', en: 'Oman Arab Bank', sender: /^oab|oman\s*arab/i, text: /oman arab bank|العربي العماني/i },
+    { id: 'alizz', ar: 'العز الإسلامي', en: 'Alizz Islamic', sender: /alizz/i, text: /alizz|العز الإسلامي/i },
+    { id: 'hsbc', ar: 'HSBC عُمان', en: 'HSBC Oman', sender: /hsbc/i, text: /\bhsbc\b/i }
+  ];
+  function detectBank(sender, text) {
+    var b = BANKS.find(function (x) { return sender && x.sender.test(String(sender).trim()); }) ||
+      BANKS.find(function (x) { return x.text.test(text); });
+    return b ? b.id : '';
+  }
+  function bankName(id) { var b = BANKS.find(function (x) { return x.id === id; }); return b ? L(b.ar, b.en) : ''; }
+
+  // كل قالب: نوع ثابت أو مجموعة dir، والمجموعات المسماة amount/cur/merchant/account/balance
+  var CUR_G = '(?<cur>' + ALIAS_RE_SRC + ')';
+  var AMT_G = '(?<amount>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+  var BAL_G = '(?:' + ALIAS_RE_SRC + ')?\\s*(?<balance>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+  var TEMPLATES = [
+    // الدفع بالجوال، صادر ووارد (بنك مسقط والوطني وغيرهما بنفس الصيغة)
+    { id: 'mpay_sent', type: 'debit', re: new RegExp('you have sent\\s+' + CUR_G + '\\s*' + AMT_G + '\\s+to\\s+(?<merchant>.+?)\\s+from your a\\/c\\s+(?<account>\\S+)[\\s\\S]*?avl\\.?\\s*bal(?:ance)?\\s*' + BAL_G, 'i') },
+    { id: 'mpay_received', type: 'credit', re: new RegExp('you have received\\s+' + CUR_G + '\\s*' + AMT_G + '\\s+from\\s+(?<merchant>.+?)\\s+(?:in|to|into)\\s+your a\\/c\\s+(?<account>\\S+)[\\s\\S]*?avl\\.?\\s*bal(?:ance)?\\s*' + BAL_G, 'i') },
+    // «تم إجراء معاملة بمبلغ OMR 14.700 على بطاقتك التي تنتهي بالرقم 9849 بتاريخ … في SHELL OMAN - BARKA HIGH. BARKA. رصيدك الحالي OMR 156.829»
+    { id: 'ar_card', type: 'debit', re: new RegExp('تم (?:إجراء|اجراء) معاملة بمبلغ\\s*' + CUR_G + '?\\s*' + AMT_G + '[\\s\\S]*?بطاقتك[^\\d]{0,30}(?<account>\\d{3,4})\\b[\\s\\S]*?\\sفي\\s+(?<merchant>[^.\\n]+?)\\s*\\.[\\s\\S]*?رصيدك(?: الحالي| المتاح)?\\s*' + BAL_G) },
+    // «Your a/c XXXX4521 has been debited with OMR 12.500 at LULU … Avl Bal OMR 1,234.750»
+    { id: 'en_account', re: new RegExp('(?:a\\/c|account|card)(?:\\s*(?:no\\.?|number|ending(?: with| in)?))?\\s*(?<account>[x*#\\d]{3,})[\\s\\S]{0,30}?\\b(?<dir>debited|credited)\\s+(?:with|by|for)?\\s*' + CUR_G + '\\s*' + AMT_G + '(?:\\s+(?:at|@|to|from|towards)\\s+(?<merchant>[^.\\n]+?))?(?:\\s+on\\s+\\S+(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?)?\\s*\\.\\s*(?:avl\\.?|available|avail\\.?)\\s*bal(?:ance)?\\s*(?:is\\s*)?' + BAL_G, 'i') },
+    // «تم خصم مبلغ 8.750 ر.ع من حسابك رقم ***7788 لدى طلبات بتاريخ …. الرصيد المتاح 540.120 ر.ع»
+    { id: 'ar_account', re: new RegExp('تم (?<dir>خصم|إيداع|ايداع)(?: مبلغ)?\\s*' + CUR_G + '?\\s*' + AMT_G + '\\s*(?:' + ALIAS_RE_SRC + ')?[\\s\\S]*?حسابك(?: رقم)?\\s*[x*#]*(?<account>\\d{3,4})\\b(?:\\s+(?:لدى|عند|من|إلى|الى)\\s+(?<merchant>[^\\n.،]+?)(?=\\s+بتاريخ|\\.|،|$))?[\\s\\S]*?(?:الرصيد|رصيدك)(?: المتاح| الحالي)?\\s*' + BAL_G) }
+  ];
+  function matchTemplate(text, base) {
+    for (var i = 0; i < TEMPLATES.length; i++) {
+      var t = TEMPLATES[i], m = text.match(t.re);
+      if (!m || !m.groups) continue;
+      var g = m.groups;
+      var type = t.type || (/debited|خصم/i.test(g.dir || '') ? 'debit' : 'credit');
+      var amount = toNumber(g.amount);
+      if (!(amount > 0)) continue;
+      var acc = (g.account || '').replace(/\D/g, '');
+      return {
+        template: t.id, type: type, amount: amount,
+        currency: g.cur ? aliasToCode(g.cur, base) : (findMoney(text, base)[0] || {}).currency || base,
+        merchant: cleanMerchant((g.merchant || '').replace(/#{2,}/g, '…')),
+        account: acc ? acc.slice(-4) : findAccount(text),
+        balance: g.balance ? toNumber(g.balance) : null
+      };
+    }
+    return null;
+  }
+  // رسوم منفصلة في الرسالة (مثل رسوم العملة الأجنبية)
+  function findFee(text, base) {
+    var m = text.match(new RegExp('(?:fees?|charges?|commission|markup|رسوم|عمولة)[^\\d\\n]{0,24}?(?:(' + ALIAS_RE_SRC + ')\\s*)?' + NUM, 'i'));
+    return m && toNumber(m[2]) > 0 ? toNumber(m[2]) : 0;
+  }
+
   function parseSms(raw, sender, opts) {
     opts = opts || {};
     var base = opts.base || 'OMR';
@@ -333,6 +402,12 @@
     var type = detectType(text);
     if (RE.promo.test(text) && !(type && /(debited|credited|تم خصم|تم إيداع|تم ايداع)/i.test(text))) return { kind: 'ignore', reason: 'promo' };
     var money = findMoney(text, base);
+    var bank = detectBank(sender, text);
+    var tpl = matchTemplate(text, base);
+    if (tpl) {
+      return { kind: 'txn', type: tpl.type, amount: tpl.amount, currency: tpl.currency, merchant: tpl.merchant, account: tpl.account,
+        balance: tpl.balance, bank: bank, template: tpl.template, fee: findFee(text, base), confidence: 0.95 };
+    }
     if (!type) return { kind: 'ignore', reason: money.length && RE.balance.test(text) ? 'balance_only' : 'not_transaction' };
 
     var amount = null, balance = null;
@@ -350,15 +425,19 @@
       var bm = text.match(new RegExp('(?:balance|\\bbal\\b|الرصيد|رصيدك|رصيد)[^\\d\\n]{0,24}?' + NUM, 'i'));
       if (bm && toNumber(bm[1]) !== amount.value) balance = { value: toNumber(bm[1]) };
     }
-    return {
+    var out = {
       kind: 'txn',
       type: type,
       amount: amount.value,
       currency: amount.currency,
       merchant: findMerchant(text),
       account: findAccount(text),
-      balance: balance ? balance.value : null
+      balance: balance ? balance.value : null,
+      bank: bank, template: '', fee: findFee(text, base)
     };
+    // ثقة المحلل العام: كل حقل وجدناه يرفعها
+    out.confidence = round(0.5 + (out.merchant ? 0.15 : 0) + (out.account ? 0.1 : 0) + (out.balance != null ? 0.1 : 0) + (bank ? 0.05 : 0), 2);
+    return out;
   }
 
   // ---------------------------------------------------------------- الفواتير
@@ -493,6 +572,7 @@
       goals: [],
       accounts: [],
       merchants: {},
+      accountDigits: {},
       notified: {},
       seen: [],
       shopping: [],
@@ -528,7 +608,7 @@
         type: ACCOUNT_TYPES[a.type] ? a.type : 'bank', currency: CURRENCIES[a.currency] ? a.currency : s.settings.currency,
         opening: +a.opening || 0, archived: !!a.archived };
     });
-    ['merchants', 'notified'].forEach(function (k) { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
+    ['merchants', 'notified', 'accountDigits'].forEach(function (k) { if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     if (!s.catsV2) {
       s.txns.forEach(function (t) {
         if (t.category === 'transport' || t.category === 'bills') {
@@ -560,7 +640,8 @@
     var type = p.type === 'credit' ? 'credit' : 'debit';
     var merchant = (p.merchant || '').trim();
     var key = merchantKey(merchant);
-    var mem = key && state.merchants[key] ? String(state.merchants[key]).split(':') : [];
+    var memRaw = key && (state.merchants[key] || state.merchants[legacyMerchantKey(merchant)]);
+    var mem = memRaw ? String(memRaw).split(':') : [];
     var category = p.category || mem[0] || guessCategory(merchant, type, p.raw);
     if (!CAT[category] || CAT[category].type !== type) category = guessCategory(merchant, type, p.raw);
     var sub = p.sub !== undefined && p.sub !== null ? p.sub : (!p.category && mem[1]) || (mem[0] === category && mem[1]) || guessSub(category, merchant, p.raw);
@@ -589,6 +670,8 @@
   function defaultAccountId(state, digits) {
     var act = (state.accounts || []).filter(function (a) { return !a.archived; });
     if (!act.length) return '';
+    var learned = digits && state.accountDigits && state.accountDigits[digits];
+    if (learned && act.some(function (a) { return a.id === learned; })) return learned;
     if (digits) {
       var m = act.filter(function (a) { return String(a.name).indexOf(digits) !== -1; });
       if (m.length === 1) return m[0].id;
@@ -648,6 +731,8 @@
       if (patch[k] !== undefined) t[k] = k === 'amount' ? round(+patch[k], 3) : k === 'date' ? new Date(patch[k]).toISOString() : patch[k];
     });
     if (t.sub && !subName(t.category, t.sub)) t.sub = '';
+    if (t.review || t.needsReviewCategory || t.needsReviewAccount) { delete t.review; delete t.needsReviewCategory; delete t.needsReviewAccount; }
+    if (patch.accountId !== undefined && t.account && patch.accountId) state.accountDigits[t.account] = patch.accountId;
     if (patch.category !== undefined) {
       t.fixed = t.category === 'fixed';
       if (!t.fixed) delete t.fixedId;
@@ -718,6 +803,18 @@
     // رسالة الراتب: تصنَّف راتبا، وإن كان الراتب مسجلا في الإعدادات فهي «وصول الراتب المتوقع» لا دخل إضافي
     var isSalary = t.type === 'credit' && SALARY_RE.test(normalize(text));
     if (isSalary) { t.category = 'salary'; if (state.settings.income > 0) t.expected = true; }
+    if (p.bank) t.bank = p.bank;
+    if (p.fee > 0 && p.fee < t.amount) t.note = (t.note ? t.note + ' · ' : '') + L('منها رسوم ', 'incl. fee ') + formatMoney(p.fee, t.currency || base);
+    // الشراء بالتقسيط (تابي، تمارا): يُعلَّم ليتضح أنه قسط
+    if (t.type === 'debit' && /tabby|tamara|تابي|تمارا/i.test(text)) { t.bnpl = true; t.note = (t.note ? t.note + ' · ' : '') + L('قسط تقسيط', 'Instalment'); }
+    // الاسترداد أو عكس العملية: يُربط بالخصم الأصلي ويلغيه من المصروفات
+    var orig = t.type === 'credit' && REVERSAL_RE.test(text) ? findReversed(state, t, base) : null;
+    if (orig) {
+      t.category = 'refund'; t.reverses = orig.id; orig.reversedBy = t.id;
+      t.internal = orig.internal = true;
+      if (!t.merchant) t.merchant = orig.merchant;
+    }
+    scoreTxn(state, t, p, !!(fixedItem || isSalary || orig));
     state.txns.push(t);
     sortTxns(state);
     var notes = [];
@@ -727,6 +824,51 @@
   }
 
   var SALARY_RE = /salary|payroll|\bsal\b|راتب|رواتب/i;
+  var REVERSAL_RE = /reversal|reversed|refund|refunded|cancell?ed transaction|عكس|معكوس|استرداد|مسترد|إرجاع|ارجاع|إلغاء عملية|الغاء عملية/i;
+  function findReversed(state, t, base) {
+    var day = 864e5, at = new Date(t.date), best = null, bestScore = -1;
+    state.txns.forEach(function (o) {
+      if (o.type !== 'debit' || o.reversedBy || Math.abs(amt(o, base) - amt(t, base)) > 0.005) return;
+      var d = at - new Date(o.date);
+      if (d < -day || d > 45 * day) return;
+      var sim = t.merchant && o.merchant ? (merchantKey(t.merchant) === merchantKey(o.merchant) ? 1 : 0.3) : 0.5;
+      var sc = sim - d / (90 * day);
+      if (sc > bestScore) { best = o; bestScore = sc; }
+    });
+    return best;
+  }
+
+  // ثقة الحركة وأسباب المراجعة. القالب أو التاجر المعروف يرفعها؛ الفئة «أخرى» أو الحساب غير المعروف يطلب مراجعة.
+  function scoreTxn(state, t, p, known) {
+    var c = p.confidence != null ? p.confidence : 0.6;
+    var key = merchantKey(t.merchant);
+    var remembered = !!(key && (state.merchants[key] || state.merchants[legacyMerchantKey(t.merchant)]));
+    if (remembered || known) c = Math.max(c, 0.9);
+    var reviewCat = !known && !remembered && (t.category === 'other' || t.category === 'income_other');
+    var active = (state.accounts || []).filter(function (a) { return !a.archived; });
+    var reviewAcc = active.length > 1 && !t.accountId;
+    if (reviewCat) c = Math.min(c, 0.6);
+    t.confidence = round(c, 2);
+    if (reviewCat) t.needsReviewCategory = true;
+    if (reviewAcc) t.needsReviewAccount = true;
+    if (reviewCat || reviewAcc || c < 0.7) t.review = true;
+  }
+  function reviewReasons(t) {
+    var r = [];
+    if (t.needsReviewCategory) r.push(L('الفئة', 'category'));
+    if (t.needsReviewAccount) r.push(L('الحساب', 'account'));
+    if (t.review && !r.length) r.push(L('التفاصيل', 'details'));
+    return r;
+  }
+  // التأكيد: يزيل علامة المراجعة ويتعلم الحساب من آخر أرقامه
+  function confirmTxn(state, id) {
+    var t = state.txns.find(function (x) { return x.id === id; });
+    if (!t) return null;
+    delete t.review; delete t.needsReviewCategory; delete t.needsReviewAccount;
+    if (t.account && t.accountId) state.accountDigits[t.account] = t.accountId;
+    rememberMerchant(state, t);
+    return t;
+  }
   var DUA = 'اللهم بارك لي في رزقي وارزقني من حيث لا أحتسب، اللهم اجعل الرزق الذي رزقتني فيه مباركا ونافعا، وأسألك يا الله أن تجعله زادا لي في طاعتك وخدمة الناس، وأن تجعلني ممن يستخدمون نعمتك في طاعتك وإحسانك';
   function duaNotification(state, t) {
     var base = state.settings.currency;
@@ -1933,6 +2075,7 @@
   return {
     VERSION: VERSION, CURRENCIES: CURRENCIES, CATEGORIES: CATEGORIES, CAT: CAT, AR_MONTHS: AR_MONTHS, EN_MONTHS: EN_MONTHS, months: months, setLang: setLang, L: L, curShort: curShort, curName: curName, everyName: everyName,
     convert: convert, formatMoney: formatMoney, round: round, normalize: normalize,
+    detectBank: detectBank, bankName: bankName, confirmTxn: confirmTxn, reviewReasons: reviewReasons, merchantKey: merchantKey,
     parseSms: parseSms, parseReceipt: parseReceipt, makeStabilizer: makeStabilizer, guessCategory: guessCategory, guessSub: guessSub, subName: subName,
     periodOf: periodOf, dayKey: dayKey, startOfDay: startOfDay, addDays: addDays,
     defaultState: defaultState, migrate: migrate, addTxn: addTxn, updateTxn: updateTxn, deleteTxn: deleteTxn,

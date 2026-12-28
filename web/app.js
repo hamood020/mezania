@@ -239,7 +239,7 @@
   function txItem(t) {
     var c = catOf(t.category), base = cur();
     var src = t.source === 'sms' ? T('رسالة') : t.source === 'receipt' ? T('فاتورة') : T('يدوي');
-    var badge = t.fixed ? T('<span class="badge">ثابت</span>') : t.expected ? '<span class="badge">' + tl('الراتب المسجل', 'Set salary') + '</span>' : t.linked ? T('<span class="badge">مطابقة</span>') : '';
+    var badge = t.review ? '<span class="badge rv">' + tl('راجِعني', 'Review') + '</span>' : t.reversedBy ? '<span class="badge">' + tl('مُسترد', 'Refunded') + '</span>' : t.fixed ? T('<span class="badge">ثابت</span>') : t.expected ? '<span class="badge">' + tl('الراتب المسجل', 'Set salary') + '</span>' : t.linked ? T('<span class="badge">مطابقة</span>') : '';
     var title = t.merchant || (t.fixed && fixedName(t.fixedId)) || c.name;
     var sub = t.fixed && t.fixedId ? fixedName(t.fixedId) : c.name + (t.sub && C.subName(t.category, t.sub) ? ' · ' + C.subName(t.category, t.sub) : '');
     var foreign = t.currency !== base && !hidden() ? '<span class="s">' + esc(C.formatMoney(t.amount, t.currency)) + '</span>' : '';
@@ -308,6 +308,8 @@
       '<div class="c"><div class="k" style="color:var(--in)">' + icon('inArrow') + T('الدخل</div><div class="v">') + money(s.income) + '</div></div>' +
       '<div class="c"><div class="k" style="color:var(--out)">' + icon('outArrow') + T('المصروف</div><div class="v">') + money(s.spent) + '</div></div></div>';
     h += T('<div class="body"><form class="quick" id="quick"><input class="in" id="quickText" placeholder="اكتب بسرعة: قهوة 1.5" autocomplete="off"><button class="qb" aria-label="إضافة">') + icon('plus') + '</button></form>';
+    var nReview = state.txns.filter(function (t) { return t.review; }).length;
+    if (nReview) h += '<button class="tip rvtip" data-review="1">' + icon('alert') + '<div><b>' + nReview + tl(' حركة تحتاج مراجعة', ' transactions need a look') + '</b>' + tl('لم أتأكد من فئتها أو حسابها. اضغط للتأكيد.', 'Category or account unsure. Tap to confirm.') + '</div></button>';
     h += listsCard();
     if (noBudget) h += T('<div class="empty" style="margin-top:14px">أدخل راتبك ليُحسب المتبقي وحد اليوم.<br><button data-go="budget">حساب الميزانية</button></div>');
 
@@ -326,17 +328,19 @@
 
   // ------------------------------------------------------------ الحركات
   function viewTxns() {
+    if (txFilter.type === 'review' && !state.txns.some(function (t) { return t.review; })) txFilter.type = 'all';
     var q = txFilter.q.trim().toLowerCase();
     var list = state.txns.filter(function (t) {
       if (txFilter.type === 'debit' && !C.isSpend(t)) return false;
       if (txFilter.type === 'credit' && t.type !== 'credit') return false;
       if (txFilter.type === 'fixed' && !t.fixed) return false;
+      if (txFilter.type === 'review' && !t.review) return false;
       if (!q) return true;
       return ((t.merchant || '') + ' ' + catOf(t.category).name + ' ' + C.subName(t.category, t.sub) + ' ' + (t.note || '') + ' ' + fixedName(t.fixedId)).toLowerCase().indexOf(q) !== -1;
     });
     var h = header({ title: T('الحركات'), short: true, right: eyeBtn(),
       body: T('<input class="in" id="q" placeholder="بحث بالمتجر أو الفئة" value="') + esc(txFilter.q) + '" style="margin-top:12px;background:var(--card);color:var(--ink);border:0">' });
-    h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', T('الكل')], ['debit', T('المصروف')], ['fixed', T('الثابتة')], ['credit', T('الدخل')]].map(function (o) {
+    h += '<div class="body" style="margin-top:14px"><div class="seg" id="tf">' + [['all', T('الكل')], ['debit', T('المصروف')], ['fixed', T('الثابتة')], ['credit', T('الدخل')]].concat(state.txns.some(function (t) { return t.review; }) || txFilter.type === 'review' ? [['review', tl('للمراجعة', 'Review')]] : []).map(function (o) {
       return '<button data-v="' + o[0] + '" class="' + (txFilter.type === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
     }).join('') + '</div>';
     h += '<button class="card askcta" data-go="recon"><span>📄</span><span class="grow"><b>' + tl('مطابقة كشف الحساب', 'Check bank statement') + '</b><span class="small muted">' + tl('PDF من البنك: ما الناقص وما الزائد؟', 'Bank PDF: what is missing or extra?') + '</span></span>' + icon('chev') + '</button>';
@@ -1026,6 +1030,7 @@
     h += field(T('التاريخ'), '<input class="in" type="datetime-local" id="f-date" value="' + localInput(t.date || new Date().toISOString()) + '">');
     h += field(T('ملاحظة'), '<input class="in" id="f-note" value="' + esc(t.note || '') + '">');
     h += '<button class="btn" id="f-save" data-id="' + esc(editing ? t.id : '') + '" data-src="' + esc(source || 'manual') + '">' + (editing ? T('حفظ التعديل') : T('حفظ')) + '</button>';
+    if (editing && t.review) h = '<div class="tip rvtip">' + icon('alert') + '<div><b>' + tl('راجِع: ', 'Check: ') + C.reviewReasons(t).join(tl('، ', ', ') ) + '</b>' + (t.bank ? C.bankName(t.bank) + ' · ' : '') + tl('عدّل ما يلزم ثم احفظ، أو أكّد إن كانت صحيحة.', 'Fix anything, then save, or confirm if it is right.') + '</div></div>' + h + '<button class="btn ghost" id="f-ok" data-id="' + esc(t.id) + '">✓ ' + tl('صحيحة، تأكيد', 'Correct, confirm') + '</button>';
     if (editing) h += '<button class="btn danger" id="f-del" data-id="' + esc(t.id) + T('">حذف الحركة</button>');
     return h;
   }
@@ -1124,6 +1129,7 @@
     if (el.dataset.go) return go(el.dataset.go);
     if (el.dataset.themeId) { state.settings.theme = el.dataset.themeId; state.settings.layout = 'auto'; return save().then(render); }
     if (el.dataset.layoutId) { state.settings.layout = el.dataset.layoutId; return save().then(render); }
+    if (el.dataset.review) { txFilter.type = 'review'; return go('txns'); }
     if (el.dataset.aiq) return aiSend(el.dataset.aiq);
     if (el.dataset.lists) { listTab = el.dataset.lists; return go('lists'); }
     if (el.dataset.shop) { C.toggleShopItem(state, el.dataset.shop); call('haptic'); return save().then(render); }
@@ -1245,6 +1251,7 @@
       var msg = r.status === 'linked' ? T('رُبطت برسالة البنك المسجلة بالمبلغ نفسه') : r.txn && r.txn.fixed ? T('سُجل الالتزام، ولا يُحسب من المصروفات') : T('أضيفت الحركة');
       save(msg).then(function (ok) { if (ok) { notifyAll(r.notifications); call('haptic', 'success'); } render(); });
     },
+    'f-ok': function (el) { C.confirmTxn(state, el.dataset.id); closeSheet(); save(tl('تأكدت الحركة', 'Confirmed')).then(render); },
     'f-del': function (el) {
       if (!confirm(T('حذف هذه الحركة؟'))) return;
       C.deleteTxn(state, el.dataset.id); closeSheet(); save(T('حُذفت')).then(render);
